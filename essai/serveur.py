@@ -59,7 +59,8 @@ class S(BaseHTTPRequestHandler):
         elif u.path == '/player_api.php':
             body = json.dumps({'get_live_categories': lambda: cats(LC), 'get_live_streams': lambda: sel(live), 'get_vod_categories': lambda: cats(VC), 'get_series_categories': lambda: cats(SC),
                 'get_vod_streams': lambda: sel(vod), 'get_series': lambda: sel(ser),
-                'get_series_info': lambda: {'episodes': {'1': [dict(id=str(n), season=1, episode_num=n, title='Episode', container_extension='mp4') for n in (1, 2, 3)]}},
+                'get_vod_info': lambda: {'info': dict(plot='Resume du film. ' * 12, genre='Action', releasedate='2008-04-30', duration='02:06:00', rating='7.9', cast='Actrice Une, Acteur Deux', director='Realisatrice')},
+                'get_series_info': lambda: {'info': dict(plot='Resume de la serie.', genre='Fantastique', releaseDate='2021-06-09', rating=8, cast=None), 'episodes': {'1': [dict(id=str(n), season=1, episode_num=n, title='Episode', container_extension='mp4') for n in (1, 2, 3)]}},
             }[q['action']]()).encode()
         else: code = 404
         rg = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')

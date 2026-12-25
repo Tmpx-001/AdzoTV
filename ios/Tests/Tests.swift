@@ -31,6 +31,13 @@ final class Tests: XCTestCase {
         XCTAssertEqual(l.count, 1); XCTAssertEqual(l[0].category, "FR, TNT"); XCTAssertEqual(l[0].image, "http://l/1.png")
     }
 
+    func testFiches() {
+        let d = Xtream.decodeMovie(Data(#"{"info":{"plot":"","description":"Résumé","genre":"Action","releasedate":"30/04/2008","duration":"02:06:00","rating":7.94,"actors":"A, B","director":null}}"#.utf8))
+        XCTAssertEqual(d.summary, "Résumé"); XCTAssertEqual(d.line, "2008 · 2 h 06 · Action")
+        XCTAssertEqual(d.rating, "7.9"); XCTAssertEqual(d.cast, "A, B"); XCTAssertNil(d.director)
+        XCTAssertEqual(Xtream.decodeMovie(Data(#"{"info":[]}"#.utf8)), Details())
+    }
+
     func testDLNA() {
         let u = URL(string: "http://192.168.1.9:49152/d/desc.xml")!
         let xml = "<friendlyName>TV &amp; co</friendlyName><service><serviceType>urn:x:service:AVTransport:1</serviceType><controlURL>/avt</controlURL></service>"

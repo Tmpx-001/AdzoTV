@@ -88,7 +88,9 @@ struct SectionView: View {
             .navigationTitle(section.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Rechercher ici")
-            .navigationDestination(for: Item.self) { EpisodesView(series: $0) }
+            .navigationDestination(for: Item.self) { i in
+                if section == .series { EpisodesView(series: i) } else { MovieView(movie: i) }
+            }
         }
         .task(id: Query(universe: universe, folder: folder, retry: retry)) { await load() }
         .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
@@ -146,7 +148,7 @@ struct SectionView: View {
 
     @ViewBuilder private func open<V: View>(_ i: Item, @ViewBuilder label: () -> V) -> some View {
         Group {
-            if section == .series { NavigationLink(value: i, label: label) } else { Button { playing = i } label: { label() } }
+            if section != .live { NavigationLink(value: i, label: label) } else { Button { playing = i } label: { label() } }
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -211,15 +213,89 @@ struct Artwork: View {
     }
 }
 
+/// Affiche, année, durée, genre, note, résumé et acteurs.
+struct DetailsHeader: View {
+    let item: Item, details: Details?
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                Color.panel.frame(width: 120, height: 180)
+                    .overlay { Artwork(url: item.image, icon: "film", fill: true) }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.name).font(.title3.bold())
+                    if let r = details?.rating {
+                        Label("\(r) / 10", systemImage: "star.fill").foregroundStyle(Color.accentTV).font(.subheadline.bold())
+                    }
+                    if let l = details?.line, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.secondary) }
+                }
+            }
+            if let s = details?.summary {
+                Text(s).lineLimit(expanded ? nil : 5)
+                    .onTapGesture { expanded.toggle() }
+                    .accessibilityHint(expanded ? "Réduire" : "Afficher tout le résumé")
+            } else if details != nil {
+                Text("Ton fournisseur ne donne pas de résumé pour ce titre.").foregroundStyle(.secondary)
+            } else { ProgressView() }
+            if let d = details?.director { credit("Réalisation", d) }
+            if let c = details?.cast { credit("Avec", c) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func credit(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.subheadline).lineLimit(3)
+        }
+    }
+}
+
+struct MovieView: View {
+    let movie: Item
+    @EnvironmentObject var library: Library
+    @State private var details: Details?
+    @State private var playing: Item?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                // Le bouton n'attend pas la fiche : on peut lancer le film tout de suite
+                Button { playing = movie } label: { Label("Regarder", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 34) }
+                    .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                DetailsHeader(item: movie, details: details)
+            }.padding()
+        }
+        .background(Color.bg)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { FavoriteButton(item: movie, section: .movies) }
+        .task { if details == nil { details = (try? await library.xtream?.movieDetails(movie)) ?? Details() } }
+        .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
+    }
+}
+
+struct FavoriteButton: View {
+    let item: Item, section: Section
+    @EnvironmentObject var library: Library
+    var body: some View {
+        let on = library.isFavorite(item, section)
+        Button { library.toggleFavorite(item, section) } label: { Image(systemName: on ? "star.fill" : "star") }
+            .accessibilityLabel(on ? "Retirer des favoris" : "Ajouter aux favoris")
+    }
+}
+
 struct EpisodesView: View {
     let series: Item
     @EnvironmentObject var library: Library
     @State private var seasons: [(season: Int, episodes: [Item])] = []
+    @State private var details: Details?
     @State private var state = "Chargement…"
     @State private var playing: Item?
 
     var body: some View {
         List {
+            DetailsHeader(item: series, details: details).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             if seasons.isEmpty { Text(state).foregroundStyle(.secondary) }
             ForEach(seasons, id: \.season) { s in
                 SwiftUI.Section("Saison \(s.season)") {
@@ -227,11 +303,15 @@ struct EpisodesView: View {
                 }
             }
         }
-        .navigationTitle(series.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { FavoriteButton(item: series, section: .series) }
         .task {
             guard seasons.isEmpty else { return }
-            do { seasons = try await library.xtream?.episodes(series) ?? []; if seasons.isEmpty { state = "Aucun épisode" } }
-            catch { state = "Épisodes indisponibles : \(error.localizedDescription)" }
+            do {
+                let r = try await library.xtream?.series(series)
+                details = r?.details ?? Details(); seasons = r?.seasons ?? []
+                if seasons.isEmpty { state = "Aucun épisode" }
+            } catch { details = Details(); state = "Épisodes indisponibles : \(error.localizedDescription)" }
         }
         .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
     }

@@ -22,7 +22,7 @@ final class UITests: XCTestCase {
         app.tabBars.buttons["Films"].tap(); see("Film action 0"); shot("2-films")
         tap("Marvel"); see("Spider-Man"); see("Thor"); shot("3-films-marvel")
         // MKV : lu par VLC
-        tap("Iron Man"); see("Reculer"); sleep(8); shot("4-lecture-vlc")
+        tap("Iron Man"); see("Resume du film"); see("2 h 06"); shot("3b-fiche-film"); tap("Regarder"); see("Reculer"); sleep(8); shot("4-lecture-vlc")
         // Envoi vers la fausse télé
         tap("Diffuser"); sleep(1)
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
@@ -31,7 +31,7 @@ final class UITests: XCTestCase {
         let soap = try String(contentsOf: URL(string: "http://127.0.0.1:8080/soap")!, encoding: .utf8)
         XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("#Play"), soap)
         tap("Fermer")
-        app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Episode"); shot("7-episodes")
+        app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Resume de la serie"); see("Episode"); shot("7-episodes")
         // MP4 : lu par le lecteur d'Apple
         tap("Episode"); sleep(6); shot("8-lecture-apple"); tap("Fermer")
         app.tabBars.buttons["Live"].tap(); app.buttons["Tout"].firstMatch.tap(); tap("Chaine 0"); sleep(6); shot("9-lecture-live")

@@ -60,6 +60,7 @@ struct Loose: Decodable {
         let c = try d.singleValueContainer()
         if let s = try? c.decode(String.self) { value = s.isEmpty ? nil : s }
         else if let i = try? c.decode(Int.self) { value = String(i) }
+        else if let x = try? c.decode(Double.self) { value = String(x) }
         else { value = nil }
     }
 }
@@ -76,6 +77,43 @@ enum Network {
         }
         return d
     }
+}
+
+/// Fiche d'un film ou d'une série. Tout est facultatif : chaque fournisseur remplit ce qu'il veut.
+struct Details: Decodable, Equatable {
+    var summary: String?, genre: String?, year: String?, duration: String?, rating: String?, cast: String?, director: String?
+
+    enum K: String, CodingKey {
+        case plot, description, genre, releasedate, releaseDate, release_date, duration, rating, cast, actors, director
+    }
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        func first(_ keys: K...) -> String? {
+            for k in keys {
+                if let v = (try? c.decode(Loose.self, forKey: k))?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !v.isEmpty, v.lowercased() != "null", v != "N/A" { return v }
+            }
+            return nil
+        }
+        summary = first(.plot, .description)
+        genre = first(.genre)
+        // « 2008-04-30 », « 30/04/2008 »… : on ne garde que l'année
+        year = first(.releasedate, .releaseDate, .release_date)?.split { !$0.isNumber }.map(String.init).first { $0.count == 4 }
+        // « 02:06:00 » -> « 2 h 06 » ; les autres formes sont laissées telles quelles
+        duration = first(.duration).flatMap { t in
+            let p = t.split(separator: ":").compactMap { Int($0) }
+            guard p.count == 3 else { return t }
+            if p[0] == 0 { return p[1] == 0 ? nil : "\(p[1]) min" }
+            return "\(p[0]) h " + (p[1] < 10 ? "0" : "") + "\(p[1])"
+        }
+        rating = first(.rating).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }.flatMap { $0 > 0 && $0 <= 10 ? String(format: "%.1f", $0) : nil }
+        cast = first(.cast, .actors)
+        director = first(.director)
+    }
+
+    /// « 2008 · 2 h 06 · Action »
+    var line: String { [year, duration, genre].compactMap { $0 }.joined(separator: " · ") }
 }
 
 struct Xtream {
@@ -101,10 +139,11 @@ struct Xtream {
     }
     /// { "1": [...], "2": [...] } ou parfois un tableau de tableaux
     private struct RawSeries: Decodable {
-        let episodes: [RawEpisode]
-        enum K: CodingKey { case episodes }
+        let episodes: [RawEpisode], info: Details?
+        enum K: CodingKey { case episodes, info }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: K.self)
+            info = try? c.decode(Details.self, forKey: .info)   // parfois [] au lieu d'un objet
             if let m = try? c.decode([String: [RawEpisode]].self, forKey: .episodes) { episodes = m.values.flatMap { $0 } }
             else if let a = try? c.decode([[RawEpisode]].self, forKey: .episodes) { episodes = a.flatMap { $0 } }
             else { episodes = [] }
@@ -140,12 +179,25 @@ struct Xtream {
         }
     }
 
-    func episodes(_ series: Item) async throws -> [(season: Int, episodes: [Item])] {
+    private struct RawMovie: Decodable {
+        let info: Details?
+        enum K: CodingKey { case info }
+        init(from d: Decoder) throws { info = try? d.container(keyedBy: K.self).decode(Details.self, forKey: .info) }
+    }
+
+    static func decodeMovie(_ data: Data) -> Details { (try? JSONDecoder().decode(RawMovie.self, from: data))?.info ?? Details() }
+
+    func movieDetails(_ movie: Item) async throws -> Details {
+        Self.decodeMovie(try await Network.data(account.api("get_vod_info", ["vod_id": String(movie.id.dropFirst("movie/".count))])))
+    }
+
+    /// Fiche et épisodes : le serveur donne les deux en une seule fois.
+    func series(_ series: Item) async throws -> (details: Details, seasons: [(season: Int, episodes: [Item])]) {
         let id = String(series.id.dropFirst("series/".count))
         let raw = try JSONDecoder().decode(RawSeries.self, from: await Network.data(account.api("get_series_info", ["series_id": id])))
         let num = { (l: Loose?) in Int(l?.value ?? "") ?? 0 }
         let bySeason = Dictionary(grouping: raw.episodes) { num($0.season) }
-        return bySeason.keys.sorted().map { s in
+        let seasons: [(season: Int, episodes: [Item])] = bySeason.keys.sorted().map { s in
             (s, bySeason[s]!.sorted { num($0.episode_num) < num($1.episode_num) }.compactMap { e in
                 guard let eid = e.id?.value else { return nil }
                 let n = num(e.episode_num)
@@ -153,6 +205,7 @@ struct Xtream {
                             category: series.name, url: account.stream("series", eid, e.container_extension?.value ?? "mp4"), isLive: false)
             })
         }
+        return (raw.info ?? Details(), seasons)
     }
 }
 
