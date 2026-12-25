@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   essai:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
