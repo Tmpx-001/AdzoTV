@@ -13,7 +13,8 @@ import VLCKitSPM
     @Published var playing = true
     @Published var buffering = true
     @Published var position: Double = 0
-    @Published var elapsed = "", remaining = ""
+    @Published var elapsed = ""
+    @Published var remaining = ""
     @Published var chromecasts: [VLCRendererItem] = []
     @Published var castName: String?
 

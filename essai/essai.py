@@ -38,10 +38,13 @@ try:
     tap('Marvel'); expect('Loki', absent=('Mandalorian',)); shot('7-series-marvel')
     tap('text="Loki"'[6:-1]); expect('S01E01', 'S01E03'); shot('8-episodes')
     adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(2); expect('Loki', absent=('S01E01',))
-    # telecommande : descendre des univers vers la liste puis a droite vers les affiches
-    for k in ('DPAD_UP',)*4 + ('DPAD_DOWN',)*3 + ('DPAD_RIGHT',): adb('shell', 'input', 'keyevent', k); time.sleep(.5)
-    time.sleep(2); shot('9-telecommande')
-    print([m for m in re.findall(r'<node [^>]*focused="true"[^>]*>', dump())])
+    # telecommande seule, touche par touche
+    def key(k):
+        adb('shell', 'input', 'keyevent', k); time.sleep(1.5)
+        d = dump(); m = re.search(r'<node [^>]*focused="true"[^>]*>', d)
+        print('TOUCHE', k, re.search(r'class="[^"]*" .*?bounds="[^"]*"', m[0])[0][:20] + re.search(r'bounds="[^"]*"', m[0])[0] if m else 'aucun', flush=True)
+    for k in ['DPAD_UP'] * 4 + ['DPAD_DOWN'] * 4 + ['DPAD_RIGHT'] * 2 + ['DPAD_LEFT'] * 3 + ['DPAD_UP', 'DPAD_RIGHT', 'DPAD_CENTER', 'DPAD_DOWN', 'DPAD_RIGHT']: key(k)
+    shot('9-telecommande')
     tap('Live'); expect('Chaine 0'); print('TOUT EST BON')
 finally:
     print(adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')[-4000:])
