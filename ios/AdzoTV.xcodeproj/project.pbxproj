@@ -1,0 +1,561 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		153AF9070564B5F48A955144 /* Universe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D00C723C417B99D85FC116 /* Universe.swift */; };
+		2706348426ECD1C6BE8F766C /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 680B99D1C448127C230A316C /* Player.swift */; };
+		48C9B85859899ED81AFB5C03 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A0BA5EB97BC6393EA8A56B32 /* Assets.xcassets */; };
+		49B8BADF830207FF08CF6FCE /* Catalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9695A642DC0046006B26AB56 /* Catalogue.swift */; };
+		7D4E6738AC252746D058AEC4 /* Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28145739412BBFE57D33CC0A /* Tests.swift */; };
+		A14550EBB71D21998C0CC97F /* UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9992FEE4053E2EF6639D0FF6 /* UITests.swift */; };
+		BB29C8306F106E4DEDA5FE24 /* Cast.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9048426F2F17A7E862F107 /* Cast.swift */; };
+		DD77C7AEA0DAE8B1A90803FD /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4BB47496C78BF375CE2BF3D /* App.swift */; };
+		EB93A22AEB9DA3576F854A2B /* VLCKitSPM in Frameworks */ = {isa = PBXBuildFile; productRef = 6B6D81DAB410DF061E4A15D6 /* VLCKitSPM */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0C4B3C180ABD38B9A870B0AA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3A851F5368BCAC98D5263DAD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6792879745087F5E26544E7B;
+			remoteInfo = AdzoTV;
+		};
+		912DFEF21DAB9BCB1A4DBEE0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3A851F5368BCAC98D5263DAD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6792879745087F5E26544E7B;
+			remoteInfo = AdzoTV;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		03F1F4A6B3D083EA954985D4 /* AdzoTVTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AdzoTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		28145739412BBFE57D33CC0A /* Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests.swift; sourceTree = "<group>"; };
+		39737C2EA2093E5733877246 /* AdzoTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AdzoTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		680B99D1C448127C230A316C /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
+		92D00C723C417B99D85FC116 /* Universe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Universe.swift; sourceTree = "<group>"; };
+		9695A642DC0046006B26AB56 /* Catalogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalogue.swift; sourceTree = "<group>"; };
+		9992FEE4053E2EF6639D0FF6 /* UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests.swift; sourceTree = "<group>"; };
+		9A023661157B329799B4D005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A0BA5EB97BC6393EA8A56B32 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BF6C25D2321BEC705DCE3617 /* AdzoTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AdzoTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4BB47496C78BF375CE2BF3D /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		DE9048426F2F17A7E862F107 /* Cast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cast.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A15F2AB609628C44AC807FB9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB93A22AEB9DA3576F854A2B /* VLCKitSPM in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A54142A3AD9FACB86D4A6A1 /* AdzoTV */ = {
+			isa = PBXGroup;
+			children = (
+				D4BB47496C78BF375CE2BF3D /* App.swift */,
+				A0BA5EB97BC6393EA8A56B32 /* Assets.xcassets */,
+				DE9048426F2F17A7E862F107 /* Cast.swift */,
+				9695A642DC0046006B26AB56 /* Catalogue.swift */,
+				9A023661157B329799B4D005 /* Info.plist */,
+				680B99D1C448127C230A316C /* Player.swift */,
+				92D00C723C417B99D85FC116 /* Universe.swift */,
+			);
+			path = AdzoTV;
+			sourceTree = "<group>";
+		};
+		0F79EBCB382B3C4FE3C65533 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				39737C2EA2093E5733877246 /* AdzoTV.app */,
+				03F1F4A6B3D083EA954985D4 /* AdzoTVTests.xctest */,
+				BF6C25D2321BEC705DCE3617 /* AdzoTVUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		375CD9E34B67726BD0B7ECB9 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				28145739412BBFE57D33CC0A /* Tests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		AC04948DBD8BBA07C2A2CECA = {
+			isa = PBXGroup;
+			children = (
+				0A54142A3AD9FACB86D4A6A1 /* AdzoTV */,
+				375CD9E34B67726BD0B7ECB9 /* Tests */,
+				BCFB484E7219ABDECA9E5EFA /* UITests */,
+				0F79EBCB382B3C4FE3C65533 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BCFB484E7219ABDECA9E5EFA /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				9992FEE4053E2EF6639D0FF6 /* UITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6792879745087F5E26544E7B /* AdzoTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 69795E0F443199C4CDCF071D /* Build configuration list for PBXNativeTarget "AdzoTV" */;
+			buildPhases = (
+				9FF1FB2645B09949E0803A9E /* Sources */,
+				8563009B088F610AFD56B36A /* Resources */,
+				A15F2AB609628C44AC807FB9 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AdzoTV;
+			packageProductDependencies = (
+				6B6D81DAB410DF061E4A15D6 /* VLCKitSPM */,
+			);
+			productName = AdzoTV;
+			productReference = 39737C2EA2093E5733877246 /* AdzoTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+		9B85E3D0390BAF8A8FED0A20 /* AdzoTVUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A4FC62DFCD0C63AE5E28CD5B /* Build configuration list for PBXNativeTarget "AdzoTVUITests" */;
+			buildPhases = (
+				A329406110A41DCF7790A476 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E4EE18FCB4D113940AF9695E /* PBXTargetDependency */,
+			);
+			name = AdzoTVUITests;
+			packageProductDependencies = (
+			);
+			productName = AdzoTVUITests;
+			productReference = BF6C25D2321BEC705DCE3617 /* AdzoTVUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		B0CAC718FC001EA61805F3EA /* AdzoTVTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A9B92CC3E1F5D3416494DB8 /* Build configuration list for PBXNativeTarget "AdzoTVTests" */;
+			buildPhases = (
+				5E6113EDE193D16CC52D7389 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BD2EF24D8B2D51AD2A3A13B7 /* PBXTargetDependency */,
+			);
+			name = AdzoTVTests;
+			packageProductDependencies = (
+			);
+			productName = AdzoTVTests;
+			productReference = 03F1F4A6B3D083EA954985D4 /* AdzoTVTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		3A851F5368BCAC98D5263DAD /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					6792879745087F5E26544E7B = {
+						ProvisioningStyle = Automatic;
+					};
+					9B85E3D0390BAF8A8FED0A20 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 6792879745087F5E26544E7B;
+					};
+					B0CAC718FC001EA61805F3EA = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = FFA783067BBF16508F402641 /* Build configuration list for PBXProject "AdzoTV" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = AC04948DBD8BBA07C2A2CECA;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				8A3CEFA9FC04FDF551E0867D /* XCRemoteSwiftPackageReference "vlckit-spm" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0F79EBCB382B3C4FE3C65533 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6792879745087F5E26544E7B /* AdzoTV */,
+				B0CAC718FC001EA61805F3EA /* AdzoTVTests */,
+				9B85E3D0390BAF8A8FED0A20 /* AdzoTVUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8563009B088F610AFD56B36A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				48C9B85859899ED81AFB5C03 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5E6113EDE193D16CC52D7389 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D4E6738AC252746D058AEC4 /* Tests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9FF1FB2645B09949E0803A9E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD77C7AEA0DAE8B1A90803FD /* App.swift in Sources */,
+				BB29C8306F106E4DEDA5FE24 /* Cast.swift in Sources */,
+				49B8BADF830207FF08CF6FCE /* Catalogue.swift in Sources */,
+				2706348426ECD1C6BE8F766C /* Player.swift in Sources */,
+				153AF9070564B5F48A955144 /* Universe.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A329406110A41DCF7790A476 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A14550EBB71D21998C0CC97F /* UITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BD2EF24D8B2D51AD2A3A13B7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6792879745087F5E26544E7B /* AdzoTV */;
+			targetProxy = 0C4B3C180ABD38B9A870B0AA /* PBXContainerItemProxy */;
+		};
+		E4EE18FCB4D113940AF9695E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6792879745087F5E26544E7B /* AdzoTV */;
+			targetProxy = 912DFEF21DAB9BCB1A4DBEE0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		145238C9574DA9E3EB4E3236 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = AdzoTV/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.adzotv;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		361D9F50C012D65BBAE6892C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.AdzoTVTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AdzoTV.app/AdzoTV";
+			};
+			name = Debug;
+		};
+		763694DD9C4B4E79CB8EC730 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = AdzoTV/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.adzotv;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B270231528D2DB611AAB0C7E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		DFA1B27195647654C269224A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.AdzoTVUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AdzoTV;
+			};
+			name = Release;
+		};
+		EAB39D3243D974F4D2392F17 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EE91B8097CF56E928971094C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.AdzoTVUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AdzoTV;
+			};
+			name = Debug;
+		};
+		F72BCFD5C7DD95FBA67A360A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fr.adzostudio.AdzoTVTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AdzoTV.app/AdzoTV";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		69795E0F443199C4CDCF071D /* Build configuration list for PBXNativeTarget "AdzoTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				763694DD9C4B4E79CB8EC730 /* Debug */,
+				145238C9574DA9E3EB4E3236 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8A9B92CC3E1F5D3416494DB8 /* Build configuration list for PBXNativeTarget "AdzoTVTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				361D9F50C012D65BBAE6892C /* Debug */,
+				F72BCFD5C7DD95FBA67A360A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A4FC62DFCD0C63AE5E28CD5B /* Build configuration list for PBXNativeTarget "AdzoTVUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EE91B8097CF56E928971094C /* Debug */,
+				DFA1B27195647654C269224A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		FFA783067BBF16508F402641 /* Build configuration list for PBXProject "AdzoTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EAB39D3243D974F4D2392F17 /* Debug */,
+				B270231528D2DB611AAB0C7E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		8A3CEFA9FC04FDF551E0867D /* XCRemoteSwiftPackageReference "vlckit-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tylerjonesio/vlckit-spm";
+			requirement = {
+				kind = exactVersion;
+				version = 3.6.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6B6D81DAB410DF061E4A15D6 /* VLCKitSPM */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8A3CEFA9FC04FDF551E0867D /* XCRemoteSwiftPackageReference "vlckit-spm" */;
+			productName = VLCKitSPM;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 3A851F5368BCAC98D5263DAD /* Project object */;
+}
