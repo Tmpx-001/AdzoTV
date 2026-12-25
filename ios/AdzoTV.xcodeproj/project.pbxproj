@@ -13,6 +13,7 @@
 		49B8BADF830207FF08CF6FCE /* Catalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9695A642DC0046006B26AB56 /* Catalogue.swift */; };
 		7D4E6738AC252746D058AEC4 /* Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28145739412BBFE57D33CC0A /* Tests.swift */; };
 		A14550EBB71D21998C0CC97F /* UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9992FEE4053E2EF6639D0FF6 /* UITests.swift */; };
+		AD99A78B3E7B13A2147CD25A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D0551CBDF4D7023420F30B18 /* PrivacyInfo.xcprivacy */; };
 		BB29C8306F106E4DEDA5FE24 /* Cast.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9048426F2F17A7E862F107 /* Cast.swift */; };
 		DD77C7AEA0DAE8B1A90803FD /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4BB47496C78BF375CE2BF3D /* App.swift */; };
 		EB93A22AEB9DA3576F854A2B /* VLCKitSPM in Frameworks */ = {isa = PBXBuildFile; productRef = 6B6D81DAB410DF061E4A15D6 /* VLCKitSPM */; };
@@ -46,6 +47,7 @@
 		9A023661157B329799B4D005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A0BA5EB97BC6393EA8A56B32 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BF6C25D2321BEC705DCE3617 /* AdzoTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AdzoTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0551CBDF4D7023420F30B18 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D4BB47496C78BF375CE2BF3D /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		DE9048426F2F17A7E862F107 /* Cast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cast.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -71,6 +73,7 @@
 				9695A642DC0046006B26AB56 /* Catalogue.swift */,
 				9A023661157B329799B4D005 /* Info.plist */,
 				680B99D1C448127C230A316C /* Player.swift */,
+				D0551CBDF4D7023420F30B18 /* PrivacyInfo.xcprivacy */,
 				92D00C723C417B99D85FC116 /* Universe.swift */,
 			);
 			path = AdzoTV;
@@ -222,6 +225,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				48C9B85859899ED81AFB5C03 /* Assets.xcassets in Resources */,
+				AD99A78B3E7B13A2147CD25A /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
