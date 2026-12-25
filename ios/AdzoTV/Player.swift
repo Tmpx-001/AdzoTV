@@ -156,12 +156,7 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var casting = false
 
-    private let xtream: Xtream?
-
-    init(item: Item, xtream: Xtream?) {
-        self.xtream = xtream
-        _model = StateObject(wrappedValue: PlayerModel(item: item))
-    }
+    init(item: Item) { _model = StateObject(wrappedValue: PlayerModel(item: item)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -181,7 +176,6 @@ struct PlayerScreen: View {
                 }
                 if let e = model.error { Text(e).multilineTextAlignment(.center).padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 10)).padding() }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if model.item.isLive, xtream != nil { NowNext(item: model.item, xtream: xtream) }
             if let n = model.castName {
                 HStack { Text("Sur \(n)"); Button("Revenir sur l'iPhone") { model.backToPhone() } }.font(.subheadline).padding(.vertical, 6)
             }

@@ -156,60 +156,6 @@ struct Xtream {
     }
 }
 
-// MARK: Guide des programmes
-
-struct Programme: Identifiable, Hashable {
-    let title: String, summary: String, start: Date, stop: Date
-    var id: Date { start }
-    var hours: String { "\(start.formatted(date: .omitted, time: .shortened)) – \(stop.formatted(date: .omitted, time: .shortened))" }
-    func progress(at now: Date) -> Double { min(1, max(0, now.timeIntervalSince(start) / stop.timeIntervalSince(start))) }
-
-    private struct Raw: Decodable {
-        struct Entry: Decodable { let title: Loose?, description: Loose?, start_timestamp: Loose?, stop_timestamp: Loose? }
-        let epg_listings: [Entry]?
-    }
-
-    static func decode(_ data: Data) -> [Programme] {
-        let raw = (try? JSONDecoder().decode(Raw.self, from: data))?.epg_listings ?? []
-        var seen = Set<Date>()
-        return raw.compactMap { e -> Programme? in
-            guard let a = Double(e.start_timestamp?.value ?? ""), let b = Double(e.stop_timestamp?.value ?? ""), b > a else { return nil }
-            let title = text(e.title?.value)
-            return Programme(title: title.isEmpty ? "Programme" : title, summary: text(e.description?.value),
-                             start: Date(timeIntervalSince1970: a), stop: Date(timeIntervalSince1970: b))
-        }
-        .sorted { $0.start < $1.start }
-        .filter { seen.insert($0.start).inserted }
-    }
-
-    /// Les serveurs Xtream envoient les textes en base64 (quelques-uns en clair)
-    private static func text(_ s: String?) -> String {
-        guard let s else { return "" }
-        let t = Data(base64Encoded: s).flatMap { String(data: $0, encoding: .utf8) } ?? s
-        return t.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-/// Guide demandé chaîne par chaîne, seulement pour celles qu'on voit à l'écran.
-@MainActor enum Guide {
-    private static var cache: [URL: (programmes: [Programme], until: Date)] = [:]
-
-    /// Programme en cours puis les suivants (vide si le fournisseur n'a rien).
-    static func programmes(_ item: Item, _ x: Xtream?) async -> [Programme] {
-        guard let x, item.isLive, item.id.hasPrefix("live/") else { return [] }
-        let url = x.account.api("get_short_epg", ["stream_id": String(item.id.dropFirst("live/".count)), "limit": "12"])
-        if let c = cache[url], c.until > Date() { return c.programmes.filter { $0.stop > Date() } }
-        guard let data = try? await Network.data(url) else { return [] }   // pas de cache : on réessaiera
-        let list = Programme.decode(data).filter { $0.stop > Date() }
-        // Au plus 2 h, moins si la liste se termine avant ; rien trouvé : nouvel essai dans 30 min
-        let limit = Date().addingTimeInterval(list.isEmpty ? 1_800 : 7_200)
-        cache[url] = (list, min(limit, list.last?.stop ?? limit))
-        return list
-    }
-
-    static func clear() { cache = [:] }
-}
-
 /// Playlist M3U simple (sans compte Xtream) : TV en direct uniquement.
 enum M3U {
     private static let attr = try! NSRegularExpression(pattern: #"([\w-]+)="([^"]*)""#)
@@ -261,7 +207,7 @@ enum M3U {
 
     var xtream: Xtream? { Account(playlist: playlist).map(Xtream.init) }
 
-    func reset() { categories = [:]; cache = [:]; live = []; Guide.clear(); generation += 1 }
+    func reset() { categories = [:]; cache = [:]; live = []; generation += 1 }
 
     func loadCategories(_ s: Section) async throws {
         guard categories[s] == nil else { return }

@@ -1,5 +1,5 @@
 """Faux serveur Xtream + fausse tele DLNA. Usage : serveur.py [adresse annoncee]"""
-import base64, json, os, re, socket, struct, threading, time, zlib
+import json, os, re, socket, struct, threading, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -49,11 +49,6 @@ class S(BaseHTTPRequestHandler):
         cats = lambda d: [dict(category_id=k, category_name=v) for k, v in d.items()]
         sel = lambda l: [x for x in l if q.get('category_id') in (None, x['category_id'])]
         code, body = 200, b''
-        def epg():
-            t = int(time.time()) // 60 * 60 - 1200; b = lambda s: base64.b64encode(s.encode()).decode()
-            if q['stream_id'] == '1': return {'epg_listings': []}
-            return {'epg_listings': [dict(id=str(n), title=b(x), description=b('Résumé de ' + x), start_timestamp=str(t + n*3600), stop_timestamp=t + (n+1)*3600)
-                                     for n, x in enumerate(['Journal télévisé', 'Grand film', 'Magazine'])]}
         if u.path == '/get.php': body = M3U.encode()
         elif u.path.startswith('/img/'): body = png(int(u.path[5:]))
         elif u.path == '/tv.xml': body = TV.encode()
@@ -62,7 +57,7 @@ class S(BaseHTTPRequestHandler):
         elif u.path[-4:] in ('.mp4', '.mkv') or u.path.endswith('.ts'):
             body = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'v.' + u.path.rsplit('.', 1)[1]), 'rb').read()
         elif u.path == '/player_api.php':
-            body = json.dumps({'get_short_epg': epg, 'get_live_categories': lambda: cats(LC), 'get_live_streams': lambda: sel(live), 'get_vod_categories': lambda: cats(VC), 'get_series_categories': lambda: cats(SC),
+            body = json.dumps({'get_live_categories': lambda: cats(LC), 'get_live_streams': lambda: sel(live), 'get_vod_categories': lambda: cats(VC), 'get_series_categories': lambda: cats(SC),
                 'get_vod_streams': lambda: sel(vod), 'get_series': lambda: sel(ser),
                 'get_series_info': lambda: {'episodes': {'1': [dict(id=str(n), season=1, episode_num=n, title='Episode', container_extension='mp4') for n in (1, 2, 3)]}},
             }[q['action']]()).encode()
