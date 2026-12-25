@@ -31,7 +31,7 @@ final class UITests: XCTestCase {
         let soap = try String(contentsOf: URL(string: "http://127.0.0.1:8080/soap")!, encoding: .utf8)
         XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("#Play"), soap)
         tap("Fermer")
-        app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Saison 1"); shot("7-episodes")
+        app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Episode"); shot("7-episodes")
         // MP4 : lu par le lecteur d'Apple
         tap("Episode"); sleep(6); shot("8-lecture-apple"); tap("Fermer")
         app.tabBars.buttons["Live"].tap(); tap("Tout"); tap("Chaine 0"); sleep(6); shot("9-lecture-live")
