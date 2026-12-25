@@ -1,0 +1,32 @@
+name: Essai iPhone
+on:
+  push:
+    branches: [ "claude/**" ]
+    paths: [ "ios/**", "essai/serveur.py", ".github/workflows/essai-ios.yml" ]
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: cd ios && xcodegen generate
+      - name: Test
+        run: |
+          mkdir -p /tmp/captures-ios
+          sudo python3 essai/serveur.py "$(ipconfig getifaddr en0)" > /tmp/serveur.log 2>&1 &
+          sleep 2; ipconfig getifaddr en0; curl -s http://127.0.0.1:8080/tv.xml | head -c 200
+          DEV=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67][^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}' | head -1)
+          set -o pipefail
+          cd ios && xcodebuild test -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert" 
+      - name: Compilation pour un vrai iPhone
+        run: cd ios && xcodebuild build -project AdzoTV.xcodeproj -scheme AdzoTV -destination generic/platform=iOS -configuration Release -clonedSourcePackagesDirPath /tmp/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
+      - if: always()
+        run: |
+          cat /tmp/serveur.log | tail -5
+          rm -rf captures-ios && cp -R /tmp/captures-ios captures-ios
+          git config user.name essai && git config user.email essai@users.noreply.github.com
+          git add -f captures-ios ios/AdzoTV.xcodeproj ios/AdzoTV/Info.plist && git commit -qm "Projet Xcode et captures d'essai [skip ci]"
+          for i in 1 2 3; do git pull -q --rebase && git push && break; done || true
