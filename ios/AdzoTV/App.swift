@@ -295,7 +295,7 @@ struct EpisodesView: View {
 
     var body: some View {
         List {
-            DetailsHeader(item: series, details: details).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            DetailsHeader(item: series, details: details).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
             if seasons.isEmpty { Text(state).foregroundStyle(.secondary) }
             ForEach(seasons, id: \.season) { s in
                 SwiftUI.Section("Saison \(s.season)") {
