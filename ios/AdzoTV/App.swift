@@ -69,6 +69,7 @@ struct SectionView: View {
     @State private var search = ""
     @State private var playing: Item?
     @State private var retry = 0
+    @State private var guide: Item?
 
     private struct Query: Equatable { var universe: Universe?; var folder: Category?; var retry: Int }
     private var folders: [Category] { library.folders(section, universe) }
@@ -91,7 +92,8 @@ struct SectionView: View {
             .navigationDestination(for: Item.self) { EpisodesView(series: $0) }
         }
         .task(id: Query(universe: universe, folder: folder, retry: retry)) { await load() }
-        .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
+        .fullScreenCover(item: $playing) { PlayerScreen(item: $0, xtream: library.xtream) }
+        .sheet(item: $guide) { GuideSheet(item: $0, xtream: library.xtream).presentationDetents([.medium, .large]) }
     }
 
     private var chips: some View {
@@ -134,7 +136,7 @@ struct SectionView: View {
                 description: Text(showFavorites ? "Appuie longuement sur un titre pour l'ajouter."
                     : section != .live && library.xtream == nil ? "Les films et séries demandent un lien get.php?username=…&password=…" : ""))
         } else if section == .live {
-            List(shown) { i in open(i) { ChannelRow(item: i, favorite: library.isFavorite(i, section)) }.listRowBackground(Color.bg) }.listStyle(.plain)
+            List(shown) { i in open(i) { ChannelRow(item: i, favorite: library.isFavorite(i, section), xtream: library.xtream) }.listRowBackground(Color.bg) }.listStyle(.plain)
         } else {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12, alignment: .top)], spacing: 14) {
@@ -150,6 +152,7 @@ struct SectionView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if section == .live, library.xtream != nil { Button { guide = i } label: { Label("Voir les programmes", systemImage: "calendar") } }
             Button { library.toggleFavorite(i, section) } label: {
                 library.isFavorite(i, section) ? Label("Retirer des favoris", systemImage: "star.slash") : Label("Ajouter aux favoris", systemImage: "star")
             }
@@ -175,13 +178,102 @@ struct SectionView: View {
 
 struct ChannelRow: View {
     let item: Item, favorite: Bool
+    var xtream: Xtream?
+    @State private var programmes: [Programme] = []
+    @State private var now = Date()
+
     var body: some View {
         HStack(spacing: 12) {
             Artwork(url: item.image, icon: "tv").frame(width: 60, height: 40)
-            Text(item.name).lineLimit(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.name).lineLimit(2)
+                if let p = programmes.first(where: { $0.stop > now }) {
+                    if p.start <= now {
+                        Text(p.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        ProgressView(value: p.progress(at: now)).accessibilityHidden(true)
+                    } else {
+                        Text("\(p.start.formatted(date: .omitted, time: .shortened))  \(p.title)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
             Spacer()
             if favorite { Image(systemName: "star.fill").foregroundStyle(Color.accentTV) }
-        }.contentShape(Rectangle())
+        }
+        .contentShape(Rectangle())
+        .task(id: item.id) {
+            guard xtream != nil, item.isLive else { return }
+            // On ne demande pas le guide des chaînes qui défilent vite
+            try? await Task.sleep(for: .milliseconds(300))
+            while !Task.isCancelled {
+                let list = await Guide.programmes(item, xtream)
+                if Task.isCancelled { return }
+                programmes = list; now = Date()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+}
+
+struct GuideSheet: View {
+    let item: Item, xtream: Xtream?
+    @Environment(\.dismiss) private var dismiss
+    @State private var programmes: [Programme]?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let programmes {
+                    if programmes.isEmpty {
+                        ContentUnavailableView("Pas de guide", systemImage: "calendar", description: Text("Ton fournisseur ne donne pas de programme pour cette chaîne."))
+                    } else {
+                        List(programmes) { p in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(p.hours).font(.caption.monospacedDigit()).foregroundStyle(p.start <= Date() ? Color.accentTV : .secondary)
+                                Text(p.title).font(.headline)
+                                if !p.summary.isEmpty { Text(p.summary).font(.subheadline).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                } else { ProgressView("Chargement…") }
+            }
+            .navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Fermer") { dismiss() } }
+        }
+        .task { programmes = await Guide.programmes(item, xtream) }
+    }
+}
+
+/// Sous la vidéo : maintenant, ensuite, et le résumé.
+struct NowNext: View {
+    let item: Item, xtream: Xtream?
+    @Environment(\.verticalSizeClass) private var height
+    @State private var programmes: [Programme] = []
+    @State private var now = Date()
+
+    var body: some View {
+        let list = programmes.filter { $0.stop > now }
+        VStack(alignment: .leading, spacing: 6) {
+            // En paysage, toute la place va à l'image
+            if height != .compact, let first = list.first {
+                let current = first.start <= now ? first : nil
+                if let p = current {
+                    Text("Maintenant · \(p.hours)").font(.caption).foregroundStyle(Color.accentTV)
+                    Text(p.title).font(.headline)
+                    ProgressView(value: p.progress(at: now)).accessibilityHidden(true)
+                    if !p.summary.isEmpty { Text(p.summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(4) }
+                }
+                if let next = current == nil ? first : list.dropFirst().first {
+                    Text("Ensuite · \(next.start.formatted(date: .omitted, time: .shortened))  \(next.title)").font(.subheadline)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 8)
+        .task {
+            while !Task.isCancelled {
+                programmes = await Guide.programmes(item, xtream); now = Date()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 }
 
@@ -233,6 +325,6 @@ struct EpisodesView: View {
             do { seasons = try await library.xtream?.episodes(series) ?? []; if seasons.isEmpty { state = "Aucun épisode" } }
             catch { state = "Épisodes indisponibles : \(error.localizedDescription)" }
         }
-        .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
+        .fullScreenCover(item: $playing) { PlayerScreen(item: $0, xtream: nil) }
     }
 }

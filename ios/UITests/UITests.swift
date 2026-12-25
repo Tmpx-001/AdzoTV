@@ -17,7 +17,10 @@ final class UITests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-url", "http://127.0.0.1:8080/get.php?username=u&password=p&type=m3u_plus"]
         app.launch()
-        see("Chaine 0"); shot("1-live")
+        see("Chaine 0"); see("Journal"); shot("1-live")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Chaine 0'")).firstMatch.press(forDuration: 1.2)
+        tap("Voir les programmes"); see("Magazine"); shot("1b-guide"); tap("Fermer")
+        tap("Chaine 2"); see("Maintenant"); see("Ensuite"); sleep(6); shot("9-lecture-live"); tap("Fermer")
         tap("Sport"); see("Sport 3"); XCTAssertFalse(app.buttons["Chaine 0"].exists)
         app.tabBars.buttons["Films"].tap(); see("Film action 0"); shot("2-films")
         tap("Marvel"); see("Spider-Man"); see("Thor"); shot("3-films-marvel")
@@ -34,6 +37,6 @@ final class UITests: XCTestCase {
         app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Episode"); shot("7-episodes")
         // MP4 : lu par le lecteur d'Apple
         tap("Episode"); sleep(6); shot("8-lecture-apple"); tap("Fermer")
-        app.tabBars.buttons["Live"].tap(); app.buttons["Tout"].firstMatch.tap(); tap("Chaine 0"); sleep(6); shot("9-lecture-live")
+        
     }
 }

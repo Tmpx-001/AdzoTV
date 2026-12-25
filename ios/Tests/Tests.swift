@@ -31,6 +31,14 @@ final class Tests: XCTestCase {
         XCTAssertEqual(l.count, 1); XCTAssertEqual(l[0].category, "FR, TNT"); XCTAssertEqual(l[0].image, "http://l/1.png")
     }
 
+    func testGuide() {
+        let t = Data("Journal télévisé".utf8).base64EncodedString()
+        let l = Programme.decode(Data(#"{"epg_listings":[{"title":"Film à suivre","description":null,"start_timestamp":7200,"stop_timestamp":"9000"},{"title":"\#(t)","description":"","start_timestamp":"3600","stop_timestamp":"7200"},{"title":"x"}]}"#.utf8))
+        XCTAssertEqual(l.map(\.title), ["Journal télévisé", "Film à suivre"])
+        XCTAssertEqual(l[0].progress(at: Date(timeIntervalSince1970: 5400)), 0.5)
+        XCTAssertEqual(Programme.decode(Data("[]".utf8)), [])
+    }
+
     func testDLNA() {
         let u = URL(string: "http://192.168.1.9:49152/d/desc.xml")!
         let xml = "<friendlyName>TV &amp; co</friendlyName><service><serviceType>urn:x:service:AVTransport:1</serviceType><controlURL>/avt</controlURL></service>"
