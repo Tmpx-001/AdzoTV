@@ -1,0 +1,38 @@
+name: Essai (sans publication)
+on:
+  push:
+    branches: [ "claude/**" ]
+    paths: [ "AdzoTV.zip", "essai/**", ".github/workflows/essai.yml" ]
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q AdzoTV.zip -d src
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: Tests et compilation
+        working-directory: src/AdzoTV
+        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon --stacktrace
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Essai sur emulateur
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: python3 essai/essai.py
+      - name: Captures
+        if: always()
+        run: |
+          git config user.name essai && git config user.email essai@users.noreply.github.com
+          git add captures && git commit -qm "Captures d'essai [skip ci]" && git push || true
