@@ -22,7 +22,8 @@ jobs:
           set -o pipefail
           cd ios && xcodebuild test -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert" 
       - name: Compilation pour un vrai iPhone
-        run: cd ios && xcodebuild build -project AdzoTV.xcodeproj -scheme AdzoTV -destination generic/platform=iOS -configuration Release -clonedSourcePackagesDirPath /tmp/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
+        if: always()
+        run: set -o pipefail; cd ios && xcodebuild build -project AdzoTV.xcodeproj -scheme AdzoTV -destination generic/platform=iOS -configuration Release -clonedSourcePackagesDirPath /tmp/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
       - if: always()
         run: |
           cat /tmp/serveur.log | tail -5

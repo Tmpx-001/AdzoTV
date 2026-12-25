@@ -34,6 +34,6 @@ final class UITests: XCTestCase {
         app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Episode"); shot("7-episodes")
         // MP4 : lu par le lecteur d'Apple
         tap("Episode"); sleep(6); shot("8-lecture-apple"); tap("Fermer")
-        app.tabBars.buttons["Live"].tap(); tap("Tout"); tap("Chaine 0"); sleep(6); shot("9-lecture-live")
+        app.tabBars.buttons["Live"].tap(); app.buttons["Tout"].firstMatch.tap(); tap("Chaine 0"); sleep(6); shot("9-lecture-live")
     }
 }
