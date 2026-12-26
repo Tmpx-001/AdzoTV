@@ -7,7 +7,11 @@ permissions:
   contents: write
 jobs:
   essai:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ macos-15, macos-15-intel, macos-26 ]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

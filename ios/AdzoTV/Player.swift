@@ -314,7 +314,7 @@ struct CastSheet: View {
                     }
                 } header: { Text("AirPlay") } footer: {
                     if let e = model.airPlayError {
-                        Text(e + " Tu peux quand même l'afficher sur la télé : Centre de contrôle, puis Recopie de l'écran.").foregroundStyle(.orange)
+                        Text(e + " Essaie un des appareils de la liste.").foregroundStyle(.orange)
                     }
                 }
                 SwiftUI.Section("Autres télés sur ton Wi-Fi") {
