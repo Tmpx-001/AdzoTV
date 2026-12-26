@@ -211,10 +211,15 @@ struct CastDevice: Identifiable, Hashable {
 
     /// Une seconde de silence au format WAV
     static let silence: Data = {
-        func le<T: FixedWidthInteger>(_ v: T) -> Data { withUnsafeBytes(of: v.littleEndian) { Data($0) } }
-        let rate: UInt32 = 8_000, bytes = rate * 2
-        return Data("RIFF".utf8) + le(36 + bytes) + Data("WAVEfmt ".utf8) + le(UInt32(16)) + le(UInt16(1)) + le(UInt16(1))
-            + le(rate) + le(rate * 2) + le(UInt16(2)) + le(UInt16(16)) + Data("data".utf8) + le(bytes) + Data(count: Int(bytes))
+        let rate: UInt32 = 8_000, bytes: UInt32 = 16_000
+        var d = Data()
+        func text(_ t: String) { d.append(contentsOf: Array(t.utf8)) }
+        func u32(_ v: UInt32) { for i: UInt32 in 0..<4 { d.append(UInt8(truncatingIfNeeded: v >> (8 * i))) } }
+        func u16(_ v: UInt16) { d.append(UInt8(truncatingIfNeeded: v)); d.append(UInt8(truncatingIfNeeded: v >> 8)) }
+        text("RIFF"); u32(36 + bytes); text("WAVEfmt "); u32(16); u16(1); u16(1)
+        u32(rate); u32(rate * 2); u16(2); u16(16); text("data"); u32(bytes)
+        d.append(Data(count: Int(bytes)))
+        return d
     }()
 }
 
