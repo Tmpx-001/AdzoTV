@@ -239,6 +239,42 @@ enum M3U {
     }
 }
 
+/// Tous les titres d'une section, déjà normalisés pour chercher vite.
+struct CatalogIndex: Sendable {
+    struct Entry: Sendable { let item: Item, name: String, compact: String }
+    let entries: [Entry]
+
+    init(_ items: [Item]) {
+        var seen = Set<String>()   // un même film peut être rangé dans plusieurs dossiers
+        entries = items.compactMap { i in
+            guard seen.insert(i.id).inserted else { return nil }
+            let n = Universe.normalize(i.name)
+            return Entry(item: i, name: n, compact: n.replacingOccurrences(of: " ", with: ""))
+        }
+    }
+
+    /// Tous les mots, dans n'importe quel ordre, sans tenir compte des accents ; « spiderman » trouve « Spider-Man ».
+    /// Les titres qui contiennent l'expression exacte passent devant.
+    func find(_ text: String) -> [Item] {
+        let q = Universe.normalize(text)
+        // Alphabet non latin : la normalisation ne laisse rien
+        if q.isEmpty { return entries.filter { $0.item.name.localizedStandardContains(text) }.map(\.item) }
+        let words = q.split(separator: " ").map(String.init), compact = words.joined()
+        var exact: [Item] = [], others: [Item] = []
+        for e in entries {
+            if " \(e.name) ".contains(" \(q) ") { exact.append(e.item) }
+            else if words.allSatisfy({ e.name.contains($0) }) || (compact.count >= 4 && e.compact.contains(compact)) { others.append(e.item) }
+        }
+        return exact + others
+    }
+}
+
+/// Résultats d'une recherche dans une section (`error` si son catalogue n'a pas pu être chargé).
+struct SearchGroup: Identifiable {
+    let section: Section, items: [Item], error: String?
+    var id: String { section.rawValue }
+}
+
 /// Données d'une section : catégories, contenu chargé à la demande, titres des sagas.
 @MainActor final class Library: ObservableObject {
     @Published var playlist: String { didSet { UserDefaults.standard.set(playlist, forKey: "url"); reset() } }
@@ -250,6 +286,7 @@ enum M3U {
     static let all = Category(id: "@all", name: "Toutes les chaînes")
     private var cache: [String: [Item]] = [:]
     private var live: [Item] = []
+    private var catalogs: [Section: Task<CatalogIndex, Error>] = [:]
 
     init() {
         playlist = UserDefaults.standard.string(forKey: "url") ?? ""
@@ -260,7 +297,7 @@ enum M3U {
 
     var xtream: Xtream? { Account(playlist: playlist).map(Xtream.init) }
 
-    func reset() { categories = [:]; cache = [:]; live = []; generation += 1 }
+    func reset() { categories = [:]; cache = [:]; live = []; catalogs.values.forEach { $0.cancel() }; catalogs = [:]; generation += 1 }
 
     func loadCategories(_ s: Section) async throws {
         guard categories[s] == nil else { return }
@@ -296,6 +333,43 @@ enum M3U {
         return kept
     }
 
+    /// Le catalogue entier d'une section, téléchargé une seule fois même si l'on continue à taper.
+    private func catalog(_ s: Section) async throws -> CatalogIndex {
+        if s == .live { try await loadCategories(.live) }
+        let task: Task<CatalogIndex, Error>
+        if let t = catalogs[s] { task = t } else {
+            let x = xtream, channels = live
+            task = Task.detached {
+                if s == .live { return CatalogIndex(channels) }
+                let all = try await x?.items(s, category: nil) ?? []
+                if all.isEmpty {
+                    throw NSError(domain: "ADZO TV", code: 0, userInfo: [NSLocalizedDescriptionKey: "Ton fournisseur n'a pas envoyé son catalogue complet."])
+                }
+                return CatalogIndex(all)
+            }
+            catalogs[s] = task
+        }
+        let gen = generation
+        do { return try await task.value } catch {
+            if gen == generation { catalogs[s] = nil }   // on pourra réessayer
+            throw error
+        }
+    }
+
+    /// Cherche partout, quel que soit le dossier affiché. Films et séries sont cherchés ensemble, la section ouverte en premier.
+    func search(_ text: String, from s: Section) async -> [SearchGroup] {
+        let sections: [Section] = s == .live ? [.live] : s == .movies ? [.movies, .series] : [.series, .movies]
+        var groups: [SearchGroup] = []
+        for s in sections {
+            do {
+                let index = try await catalog(s)
+                if Task.isCancelled { return [] }
+                groups.append(SearchGroup(section: s, items: await Task.detached { index.find(text) }.value, error: nil))
+            } catch { groups.append(SearchGroup(section: s, items: [], error: error.localizedDescription)) }
+        }
+        return groups
+    }
+
     func items(_ s: Section, _ folder: Category, _ u: Universe?) async throws -> [Item] {
         if s == .live {
             if folder == Self.all {
@@ -310,10 +384,11 @@ enum M3U {
         if let c = cache[key] { return c }
         if saga {
             // Un seul passage sur tout le catalogue remplit toutes les sagas d'un coup
-            let found = try await Task.detached { () -> [String: [Item]] in
-                let all = try await x.items(s, category: nil), sagas = Universe.vod.filter(\.searchesTitles)
+            let index = try await catalog(s)
+            let found = await Task.detached { () -> [String: [Item]] in
+                let sagas = Universe.vod.filter(\.searchesTitles)
                 var r: [String: [Item]] = [:]
-                for i in all { let n = Universe.normalize(i.name); for g in sagas where g.matches(title: n) { r[g.name, default: []].append(i) } }
+                for e in index.entries { for g in sagas where g.matches(title: e.name) { r[g.name, default: []].append(e.item) } }
                 return r
             }.value
             guard gen == generation else { return [] }

@@ -21,6 +21,14 @@ final class UITests: XCTestCase {
         tap("Sport"); see("Sport 3"); XCTAssertFalse(app.buttons["Chaine 0"].exists)
         app.tabBars.buttons["Films"].tap(); see("Film action 0"); shot("2-films")
         tap("Marvel"); see("Spider-Man"); see("Thor"); shot("3-films-marvel")
+        // Recherche : partout, même hors du dossier et de l'univers affichés
+        tap("Netflix"); see("Film Netflix 0")
+        let champ = app.searchFields.firstMatch; champ.tap(); champ.typeText("man")
+        see("Iron Man"); see("Films ("); shot("13-recherche"); see("The Mandalorian")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Netflix'")).firstMatch.exists)
+        champ.typeText("dalorian"); see("Séries (1)"); tap("The Mandalorian"); see("Resume de la serie"); app.navigationBars.buttons.firstMatch.tap()
+        let fermer = app.buttons.matching(NSPredicate(format: "label IN {'Annuler', 'Cancel', 'Close', 'close', 'Fermer'}")).firstMatch
+        XCTAssertTrue(fermer.waitForExistence(timeout: 10)); fermer.tap(); tap("Marvel")
         // MKV : lu par VLC
         tap("Iron Man"); see("Resume du film"); see("2 h 06"); shot("3b-fiche-film"); tap("Regarder"); see("Reculer"); sleep(8); shot("4-lecture-vlc")
         // Envoi vers la fausse télé

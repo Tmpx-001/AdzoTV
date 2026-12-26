@@ -18,6 +18,14 @@ final class Tests: XCTestCase {
         XCTAssertEqual(cat("FR| SPORT", Universe.live), ["France", "Sport"])
     }
 
+    func testRecherche() {
+        let i = { (id: String, n: String) in Item(id: id, name: n, category: "", isLive: false) }
+        let c = CatalogIndex([i("1", "|FR| Les Évadés 1994 FHD"), i("2", "|FR| Spider-Man 2 2004"), i("2", "|FR| Spider-Man 2 2004"), i("3", "|FR| Afterlife"), i("4", "|FR| After Life 2019 FHD MULTI"), i("5", "الرسالة")])
+        let ids = { (q: String) in c.find(q).map(\.id) }
+        XCTAssertEqual(ids("evades"), ["1"]); XCTAssertEqual(ids("spiderman"), ["2"]); XCTAssertEqual(ids("2004 spider"), ["2"])
+        XCTAssertEqual(ids("after life"), ["4", "3"]); XCTAssertEqual(ids("الرس"), ["5"]); XCTAssertEqual(ids("zzz"), [])
+    }
+
     func testCompte() {
         let a = Account(playlist: "http://srv:8080/get.php?username=u&password=p%2B1&type=m3u_plus")
         XCTAssertEqual(a?.base, "http://srv:8080"); XCTAssertEqual(a?.pass, "p+1")

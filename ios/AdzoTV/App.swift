@@ -67,32 +67,48 @@ struct SectionView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var search = ""
+    @State private var found: [SearchGroup]?
     @State private var playing: Item?
     @State private var retry = 0
 
+    private struct Search: Equatable { var term: String; var retry: Int }
+    private var term: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Dès deux lettres, on cherche dans tout le catalogue (sauf dans les favoris, qu'on filtre sur place)
+    private var searching: Bool { !showFavorites && term.count >= 2 }
     private struct Query: Equatable { var universe: Universe?; var folder: Category?; var retry: Int }
     private var folders: [Category] { library.folders(section, universe) }
     private var shown: [Item] {
-        let base = showFavorites ? library.favorites[section] ?? [] : items
-        return search.isEmpty ? base : base.filter { $0.name.localizedStandardContains(search) }
+        guard showFavorites else { return items }
+        let base = library.favorites[section] ?? []
+        return term.isEmpty ? base : base.filter { $0.name.localizedStandardContains(term) }
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 8) {
-                chips
-                if !showFavorites, let folder { folderMenu(folder) }
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if !searching {
+                    chips
+                    if !showFavorites, let folder { folderMenu(folder) }
+                }
+                Group { if searching { results } else { content } }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Color.bg)
             .navigationTitle(section.rawValue)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, prompt: "Rechercher ici")
+            .searchable(text: $search, prompt: showFavorites ? "Dans tes favoris" : section == .live ? "Toutes les chaînes" : "Tous les films et séries")
+            .autocorrectionDisabled()
             .navigationDestination(for: Item.self) { i in
-                if section == .series { EpisodesView(series: i) } else { MovieView(movie: i) }
+                if i.id.hasPrefix("series/") { EpisodesView(series: i) } else { MovieView(movie: i) }
             }
         }
         .task(id: Query(universe: universe, folder: folder, retry: retry)) { await load() }
+        .task(id: Search(term: searching ? term : "", retry: retry)) {
+            guard searching else { found = nil; return }
+            try? await Task.sleep(for: .milliseconds(300))   // on attend la fin de la frappe
+            if Task.isCancelled { return }
+            let r = await library.search(term, from: section)
+            if !Task.isCancelled { found = r }
+        }
         .fullScreenCover(item: $playing) { PlayerScreen(item: $0) }
     }
 
@@ -124,6 +140,42 @@ struct SectionView: View {
 
     private func pick(_ u: Universe?) { showFavorites = false; search = ""; items = []; universe = u; folder = library.folders(section, u).first }
 
+    @ViewBuilder private var results: some View {
+        if let found {
+            if found.allSatisfy({ $0.items.isEmpty }) {
+                if let e = found.first(where: { $0.error != nil })?.error {
+                    ContentUnavailableView {
+                        Label("Recherche impossible", systemImage: "wifi.exclamationmark")
+                    } description: { Text(e) } actions: { Button("Réessayer") { self.found = nil; retry += 1 }.buttonStyle(.borderedProminent) }
+                } else { ContentUnavailableView("Aucun résultat", systemImage: "magnifyingglass", description: Text("Rien dans tout le catalogue pour « \(term) ».")) }
+            } else if section == .live {
+                channelList(found.flatMap(\.items))
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(found) { g in
+                            if !g.items.isEmpty || g.error != nil {
+                                Text("\(g.section.rawValue) (\(g.items.count))").font(.headline).padding(.horizontal).accessibilityAddTraits(.isHeader)
+                                if let e = g.error { Text(e).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal) }
+                                posters(g.items, g.section)
+                            }
+                        }
+                    }.padding(.top, 6)
+                }.scrollDismissesKeyboard(.immediately)
+            }
+        } else { ProgressView("Recherche dans tout le catalogue…") }
+    }
+
+    private func channelList(_ l: [Item]) -> some View {
+        List(l) { i in open(i, .live) { ChannelRow(item: i, favorite: library.isFavorite(i, .live)) }.listRowBackground(Color.bg) }.listStyle(.plain)
+    }
+
+    private func posters(_ l: [Item], _ s: Section) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12, alignment: .top)], spacing: 14) {
+            ForEach(l) { i in open(i, s) { Poster(item: i, favorite: library.isFavorite(i, s)) } }
+        }.padding(.horizontal)
+    }
+
     @ViewBuilder private var content: some View {
         if loading && !showFavorites {
             ProgressView(folder?.id == "@saga" ? "Recherche dans tout le catalogue…" : "Chargement…")
@@ -136,17 +188,13 @@ struct SectionView: View {
                 description: Text(showFavorites ? "Appuie longuement sur un titre pour l'ajouter."
                     : section != .live && library.xtream == nil ? "Les films et séries demandent un lien get.php?username=…&password=…" : ""))
         } else if section == .live {
-            List(shown) { i in open(i) { ChannelRow(item: i, favorite: library.isFavorite(i, section)) }.listRowBackground(Color.bg) }.listStyle(.plain)
+            channelList(shown)
         } else {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12, alignment: .top)], spacing: 14) {
-                    ForEach(shown) { i in open(i) { Poster(item: i, favorite: library.isFavorite(i, section)) } }
-                }.padding(.horizontal)
-            }
+            ScrollView { posters(shown, section) }
         }
     }
 
-    @ViewBuilder private func open<V: View>(_ i: Item, @ViewBuilder label: () -> V) -> some View {
+    @ViewBuilder private func open<V: View>(_ i: Item, _ section: Section, @ViewBuilder label: () -> V) -> some View {
         Group {
             if section != .live { NavigationLink(value: i, label: label) } else { Button { playing = i } label: { label() } }
         }
