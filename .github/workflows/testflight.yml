@@ -1,0 +1,40 @@
+name: TestFlight
+# Envoie l'appli iPhone sur TestFlight (test interne) à chaque push sur la branche « testflight ».
+# Secrets requis : ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (clé API App Store Connect, rôle Admin).
+on:
+  push:
+    branches: [ testflight ]
+permissions:
+  contents: read
+concurrency: testflight
+jobs:
+  envoi:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier les secrets
+        env:
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ID" ] && [ -n "$ISSUER" ] && [ -n "$P8" ] || { echo "::error::Il manque un des secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8"; exit 1; }
+          umask 077; printf '%s\n' "$P8" > "$RUNNER_TEMP/cle.p8"
+      - run: brew install xcodegen
+      # Archive non signée : la signature de distribution est faite par Apple à l'export
+      - name: Archive
+        run: |
+          cd ios && xcodegen generate
+          set -o pipefail
+          xcodebuild archive -project AdzoTV.xcodeproj -scheme AdzoTV -configuration Release -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/AdzoTV.xcarchive" CURRENT_PROJECT_VERSION=$((100 + GITHUB_RUN_NUMBER)) CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|ARCHIVE"
+      - name: Signature et envoi
+        env:
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AdzoTV.xcarchive" -exportOptionsPlist ios/ExportOptions.plist -exportPath "$RUNNER_TEMP/envoi" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/cle.p8" -authenticationKeyID "$ID" -authenticationKeyIssuerID "$ISSUER"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/cle.p8"
