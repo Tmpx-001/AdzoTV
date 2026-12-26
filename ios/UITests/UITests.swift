@@ -33,7 +33,9 @@ final class UITests: XCTestCase {
         // Chromecast : le MKV est refusé une fois, puis accepté sous une autre forme
         tap("Diffuser"); tap("Cast d'essai"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); sleep(5); see("Lecture sur la télé"); tap("Pause"); see("En pause")
         // Appli en arrière-plan : la diffusion doit tenir
-        XCUIDevice.shared.press(.home); sleep(30); app.activate(); see("En pause")
+        XCUIDevice.shared.press(.home); sleep(60); app.activate(); see("En pause"); shot("14-retour")
+        print("CAST VEILLE", (try? String(contentsOfFile: "/tmp/captures-ios/veille.txt", encoding: .utf8))?.replacingOccurrences(of: "\n", with: " | ") ?? "aucune relance")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'en veille'")).firstMatch.exists)
         let film = try String(contentsOf: URL(string: "http://127.0.0.1:8080/cast")!, encoding: .utf8)
         XCTAssertTrue(film.contains("REFUS") && film.contains("LOAD") && film.contains("SEEK") && film.contains("REPRISE"), film)
         print("CAST", film)

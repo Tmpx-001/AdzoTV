@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Network
+import UIKit
 
 /// Télé (ou box) DLNA : elle va chercher la vidéo elle-même à l'adresse qu'on lui donne.
 struct DLNADevice: Identifiable, Hashable {
@@ -181,32 +182,82 @@ struct CastDevice: Identifiable, Hashable {
 /// iOS endort une appli en arrière-plan, ce qui coupe la télécommande et le relais du direct.
 /// Un son vide pendant la diffusion la garde éveillée, même iPhone verrouillé.
 @MainActor final class KeepAwake {
+    /// Appelé au retour dans l'appli si iOS l'a quand même endormie, avec la durée en secondes
+    var onSleep: ((Int) -> Void)?
     private var player: AVAudioPlayer?
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
+    private var timer: Timer?
+    private var lastBeat = Date(), slept = 0
+    private var background = UIBackgroundTaskIdentifier.invalid
 
     func start() {
         guard player == nil else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
-        try? AVAudioSession.sharedInstance().setActive(true)
         player = try? AVAudioPlayer(data: Self.silence)
         player?.numberOfLoops = -1
-        player?.play()
-        // Après un appel ou une alarme
-        observer = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            Task { @MainActor in
-                try? AVAudioSession.sharedInstance().setActive(true)
-                self?.player?.play()
-            }
+        lastBeat = Date(); slept = 0
+        play()
+        // VLC, en s'arrêtant avec un peu de retard, coupe le son de toute l'appli : on vérifie en continu
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.beat() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        observe(UIApplication.didEnterBackgroundNotification) { me in
+            // Quelques secondes de marge garanties par iOS, le temps de relancer le son si besoin
+            me.endTask()
+            me.background = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { me.endTask() } }
+            me.play()
+        }
+        observe(UIApplication.willEnterForegroundNotification) { me in
+            me.beat(); me.endTask()
+            if me.slept > 0 { me.onSleep?(me.slept); me.slept = 0 }
+        }
+        observe(AVAudioSession.interruptionNotification) { me in me.beat() }
+        observe(AVAudioSession.mediaServicesWereResetNotification) { me in
+            me.player = try? AVAudioPlayer(data: Self.silence); me.player?.numberOfLoops = -1; me.play()
         }
     }
 
     func stop() {
-        guard player != nil else { return }
+        guard timer != nil else { return }
+        timer?.invalidate(); timer = nil
         player?.stop(); player = nil
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
+        observers.forEach(NotificationCenter.default.removeObserver); observers = []
+        endTask()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    }
+
+    private func observe(_ n: Notification.Name, _ run: @escaping @MainActor (KeepAwake) -> Void) {
+        observers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { run(self) } }
+        })
+    }
+
+    private func beat() {
+        let gap = Date().timeIntervalSince(lastBeat)
+        lastBeat = Date()
+        if gap > 5 { slept += Int(gap); Self.log("endormie \(Int(gap)) s") }
+        if player?.isPlaying != true { Self.log("son relancé"); play() }
+    }
+
+    private func play() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        try? s.setActive(true)
+        if player?.play() != true { Self.log("son refusé") }
+    }
+
+    private func endTask() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background); background = .invalid
+    }
+
+    /// Essais automatiques seulement
+    private static func log(_ t: String) {
+        #if DEBUG
+        guard UserDefaults.standard.string(forKey: "castTest") != nil else { return }
+        let u = URL(fileURLWithPath: "/tmp/captures-ios/veille.txt")
+        let old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        try? (old + "\(Date().formatted(date: .omitted, time: .standard)) \(t)\n").write(to: u, atomically: true, encoding: .utf8)
+        #endif
     }
 
     /// Une seconde de silence au format WAV
@@ -395,6 +446,13 @@ final class CastSession {
         guard let c = connection else { return }
         if let session { send("receiver", ["type": "STOP", "sessionId": session, "requestId": next()]) }
         c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+    }
+
+    /// Retour dans l'appli : on reprend la main tout de suite, sans compter les échecs précédents
+    func wake() {
+        guard !closed else { return }
+        retries = 0
+        if connection != nil, Date().timeIntervalSince(lastPong) > 12 { lost(nil) }
     }
 
     private func next() -> Int { request += 1; return request }

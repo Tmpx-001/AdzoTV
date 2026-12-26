@@ -17,6 +17,8 @@ import VLCKitSPM
     @Published var remaining = ""
     @Published var chromecasts: [CastDevice] = []
     @Published var castName: String?
+    /// iOS a endormi l'appli malgré tout
+    @Published var castNote: String?
     /// Pourquoi AirPlay n'est pas possible pour cette vidéo
     @Published var airPlayError: String?
 
@@ -39,6 +41,11 @@ import VLCKitSPM
         super.init()
         vlc.delegate = self
         vlc.drawable = screen
+        awake.onSleep = { [weak self] s in
+            guard let self else { return }
+            self.castNote = "iOS a mis l'appli en veille pendant \(s) s."
+            if case .chromecast(let c) = self.engine { c.wake() }
+        }
     }
 
     func start() {
@@ -110,7 +117,7 @@ import VLCKitSPM
     // MARK: Diffusion
 
     private func stopCast() {
-        awake.stop()
+        awake.stop(); castNote = nil
         dlnaTask?.cancel(); dlnaTask = nil
         dlnaProxy?.stop(); dlnaProxy = nil
         switch engine {
@@ -244,6 +251,7 @@ struct PlayerScreen: View {
                         }
                     }
                 }
+                if let n = model.castNote { VStack { Spacer(); Text(n).font(.caption).foregroundStyle(.secondary).padding() } }
                 if let e = model.error { Text(e).multilineTextAlignment(.center).padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 10)).padding() }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             if let n = model.castName {
