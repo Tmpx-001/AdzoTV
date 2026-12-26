@@ -3,9 +3,9 @@ import SwiftUI
 import VLCKitSPM
 
 /// Deux moteurs : celui d'Apple quand le format le permet (AirPlay, image dans l'image),
-/// VLC pour le reste (MKV, AVI, TS) et pour Chromecast.
-@MainActor final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate, VLCRendererDiscovererDelegate {
-    enum Engine { case apple, vlc, dlna(DLNADevice) }
+/// VLC pour le reste (MKV, AVI, TS). Pour la télé : voir Cast.swift.
+@MainActor final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
+    enum Engine { case apple, vlc, dlna(DLNADevice), chromecast(CastSession) }
 
     let item: Item
     @Published var engine: Engine
@@ -15,15 +15,19 @@ import VLCKitSPM
     @Published var position: Double = 0
     @Published var elapsed = ""
     @Published var remaining = ""
-    @Published var chromecasts: [VLCRendererItem] = []
+    @Published var chromecasts: [CastDevice] = []
     @Published var castName: String?
+    /// Pourquoi AirPlay n'est pas possible pour cette vidéo
+    @Published var airPlayError: String?
 
     let apple = AVPlayer()
     let vlc = VLCMediaPlayer()
     let screen = UIView()
     var scrubbing = false
     private var observers: [NSKeyValueObservation] = []
-    private var discoverer: VLCRendererDiscoverer?
+    private let castBrowser = CastBrowser()
+    private var resumeAt: Int32 = 0
+    private var triedAirPlay = false
 
     init(item: Item) {
         self.item = item
@@ -38,11 +42,11 @@ import VLCKitSPM
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
-        if case .apple = engine { startApple() } else { startVLC(on: nil) }
+        if case .apple = engine { startApple() } else { startVLC() }
     }
 
-    private func startApple() {
-        guard let url = item.hls ?? item.url else { return }
+    private func startApple(_ other: URL? = nil) {
+        guard let url = other ?? item.hls ?? item.url else { return }
         engine = .apple
         let i = AVPlayerItem(url: url)
         observers = [i.observe(\.status) { [weak self] i, _ in
@@ -50,24 +54,39 @@ import VLCKitSPM
             Task { @MainActor in self?.appleFailed() }
         }]
         apple.replaceCurrentItem(with: i)
+        if resumeAt > 0 { apple.seek(to: CMTime(value: CMTimeValue(resumeAt), timescale: 1000)); resumeAt = 0 }
         apple.play()
+    }
+
+    /// AirPlay passe par le lecteur d'Apple, qui ne lit pas le MKV. Beaucoup de serveurs proposent
+    /// la même vidéo en HLS : on la tente, et on revient à VLC si elle n'existe pas.
+    func tryAirPlay() {
+        guard let url = item.hls ?? item.url.map({ $0.deletingPathExtension().appendingPathExtension("m3u8") }) else { return }
+        if !item.isLive { resumeAt = vlc.time.intValue }
+        airPlayError = nil; error = nil; triedAirPlay = true
+        stopLocal()
+        startApple(url)
     }
 
     /// Format refusé par le lecteur d'Apple : on passe à VLC
     private func appleFailed() {
-        if case .apple = engine { startVLC(on: nil) }
+        guard case .apple = engine else { return }
+        if triedAirPlay {
+            airPlayError = "Ton fournisseur ne donne pas cette vidéo dans un format compatible AirPlay."
+            triedAirPlay = false
+        }
+        startVLC()
     }
 
-    private func startVLC(on renderer: VLCRendererItem?) {
+    private func startVLC() {
         guard let url = item.url ?? item.hls else { error = "Adresse de la vidéo invalide"; return }
         stopLocal()
         engine = .vlc; error = nil; buffering = true
-        castName = renderer?.name
+        castName = nil
         let m = VLCMedia(url: url)
         m.addOption(":http-user-agent=\(Network.userAgent)")
         m.addOption(":network-caching=1500")
         vlc.media = m
-        vlc.setRendererItem(renderer)
         vlc.play()
     }
 
@@ -78,8 +97,8 @@ import VLCKitSPM
     }
 
     func close() {
-        if case .dlna(let d) = engine { Task { try? await d.stop() } }
-        discoverer?.stop(); discoverer = nil
+        stopCast()
+        castBrowser.stop()
         vlc.delegate = nil
         stopLocal()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -87,33 +106,49 @@ import VLCKitSPM
 
     // MARK: Diffusion
 
+    private func stopCast() {
+        switch engine {
+        case .dlna(let d): Task { try? await d.stop() }
+        case .chromecast(let s): s.close()
+        default: break
+        }
+    }
+
     func cast(to d: DLNADevice) {
+        stopCast()
         stopLocal()   // beaucoup d'abonnements n'autorisent qu'une seule lecture à la fois
         engine = .dlna(d); castName = d.name; error = nil; playing = true
         Task {
             do { try await d.play(item) } catch { self.error = error.localizedDescription }
         }
     }
-    func cast(to r: VLCRendererItem) { startVLC(on: r) }
+    func cast(to d: CastDevice) {
+        stopCast()
+        stopLocal()
+        castName = d.name; error = nil; playing = true; buffering = true
+        let s = CastSession(device: d, item: item) { [weak self] e in
+            Task { @MainActor in
+                guard let self, case .chromecast = self.engine else { return }
+                switch e {
+                case .loading: self.buffering = true
+                case .playing(let on): self.buffering = false; self.playing = on
+                case .failed(let why): self.buffering = false; self.playing = false; self.error = why
+                }
+            }
+        }
+        engine = .chromecast(s)
+        s.start()
+    }
     func backToPhone() {
-        if case .dlna(let d) = engine { Task { try? await d.stop() } }
+        stopCast()
         castName = nil; error = nil; playing = true
         stopLocal()
         let ext = item.url?.pathExtension.lowercased() ?? ""
-        if item.hls != nil || ["mp4", "m4v", "mov"].contains(ext) { startApple() } else { startVLC(on: nil) }
+        if item.hls != nil || ["mp4", "m4v", "mov"].contains(ext) { startApple() } else { startVLC() }
     }
 
     func findChromecasts() {
-        guard discoverer == nil, let d = VLCRendererDiscoverer.list()?.first else { return }
-        discoverer = VLCRendererDiscoverer(name: d.name)
-        discoverer?.delegate = self
-        _ = discoverer?.start()
-    }
-    nonisolated func rendererDiscovererItemAdded(_ d: VLCRendererDiscoverer, item: VLCRendererItem) {
-        Task { @MainActor in if !self.chromecasts.contains(item) { self.chromecasts.append(item) } }
-    }
-    nonisolated func rendererDiscovererItemDeleted(_ d: VLCRendererDiscoverer, item: VLCRendererItem) {
-        Task { @MainActor in self.chromecasts.removeAll { $0 == item } }
+        castBrowser.start { [weak self] l in Task { @MainActor in self?.chromecasts = l } }
     }
 
     // MARK: Commandes (VLC et télé)
@@ -123,11 +158,15 @@ import VLCKitSPM
         let play = playing
         switch engine {
         case .dlna(let d): Task { do { if play { try await d.resume() } else { try await d.pause() } } catch { self.error = error.localizedDescription } }
+        case .chromecast(let s): s.setPlaying(play)
         case .vlc: play ? vlc.play() : vlc.pause()
         case .apple: play ? apple.play() : apple.pause()
         }
     }
-    func jump(_ s: Int32) { s > 0 ? vlc.jumpForward(s) : vlc.jumpBackward(-s) }
+    func jump(_ s: Int32) {
+        if case .chromecast(let c) = engine { c.jump(Double(s)); return }
+        s > 0 ? vlc.jumpForward(s) : vlc.jumpBackward(-s)
+    }
 
     nonisolated func mediaPlayerStateChanged(_ n: Notification) {
         Task { @MainActor in
@@ -173,6 +212,14 @@ struct PlayerScreen: View {
                     VLCScreen(view: model.screen)
                     if model.buffering && model.error == nil { ProgressView().controlSize(.large) }
                 case .dlna: Image(systemName: "tv").font(.system(size: 72)).foregroundStyle(Color.accentTV)
+                case .chromecast:
+                    VStack(spacing: 16) {
+                        Image(systemName: "tv").font(.system(size: 72)).foregroundStyle(Color.accentTV)
+                        if model.error == nil {
+                            Text(model.buffering ? "Envoi à la télé…" : model.playing ? "Lecture sur la télé" : "En pause")
+                            Text("Laisse l'appli ouverte pendant la diffusion.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if let e = model.error { Text(e).multilineTextAlignment(.center).padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 10)).padding() }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,6 +238,10 @@ struct PlayerScreen: View {
         switch model.engine {
         case .apple: EmptyView()   // le lecteur d'Apple a ses propres commandes
         case .dlna: playButton.padding()
+        case .chromecast:
+            if model.error == nil {
+                HStack(spacing: 24) { if !model.item.isLive { back }; playButton; if !model.item.isLive { forward } }.font(.title2).padding()
+            }
         case .vlc:
             VStack(spacing: 4) {
                 if !model.item.isLive {
@@ -202,13 +253,20 @@ struct PlayerScreen: View {
                 }
                 HStack(spacing: 24) {
                     tracks("waveform", "Langue", model.vlc.audioTrackNames, model.vlc.audioTrackIndexes) { model.vlc.currentAudioTrackIndex = $0 }
-                    if !model.item.isLive { Button { model.jump(-10) } label: { Image(systemName: "gobackward.10").frame(width: 44, height: 44) }.accessibilityLabel("Reculer de 10 secondes") }
+                    if !model.item.isLive { back }
                     playButton
-                    if !model.item.isLive { Button { model.jump(30) } label: { Image(systemName: "goforward.30").frame(width: 44, height: 44) }.accessibilityLabel("Avancer de 30 secondes") }
+                    if !model.item.isLive { forward }
                     tracks("captions.bubble", "Sous-titres", model.vlc.videoSubTitlesNames, model.vlc.videoSubTitlesIndexes) { model.vlc.currentVideoSubTitleIndex = $0 }
                 }.font(.title2)
             }.padding(.horizontal).padding(.bottom, 6)
         }
+    }
+
+    private var back: some View {
+        Button { model.jump(-10) } label: { Image(systemName: "gobackward.10").frame(width: 44, height: 44) }.accessibilityLabel("Reculer de 10 secondes")
+    }
+    private var forward: some View {
+        Button { model.jump(30) } label: { Image(systemName: "goforward.30").frame(width: 44, height: 44) }.accessibilityLabel("Avancer de 30 secondes")
     }
 
     private var playButton: some View {
@@ -232,21 +290,29 @@ struct CastSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                SwiftUI.Section("Télés sur ton Wi-Fi") {
+                if !model.chromecasts.isEmpty {
+                    SwiftUI.Section("Chromecast et box Android TV") {
+                        ForEach(model.chromecasts) { d in Button { model.cast(to: d); dismiss() } label: { Label(d.name, systemImage: "tv.badge.wifi") } }
+                    }
+                }
+                SwiftUI.Section {
+                    if case .apple = model.engine {
+                        HStack { Text("Choisir une télé AirPlay"); Spacer(); AirPlayButton().frame(width: 44, height: 44) }
+                    } else {
+                        Button("Préparer cette vidéo pour AirPlay") { model.tryAirPlay() }
+                    }
+                } header: { Text("AirPlay") } footer: {
+                    if let e = model.airPlayError {
+                        Text(e + " Tu peux quand même l'afficher sur la télé : Centre de contrôle, puis Recopie de l'écran.").foregroundStyle(.orange)
+                    }
+                }
+                SwiftUI.Section("Autres télés sur ton Wi-Fi") {
                     ForEach(devices) { d in Button { model.cast(to: d); dismiss() } label: { Label(d.name, systemImage: "tv") } }
                     if scanning { HStack { ProgressView(); Text("Recherche…") } }
                     else {
-                        if devices.isEmpty { Text("Aucune télé trouvée. Allume-la et vérifie qu'elle est sur le même Wi-Fi.").foregroundStyle(.secondary) }
-                        Button("Chercher à nouveau") { Task { await scan() } }
+                        if devices.isEmpty && model.chromecasts.isEmpty { Text("Aucune télé trouvée. Vérifie le Wi-Fi, et Réglages > Confidentialité et sécurité > Réseau local.").foregroundStyle(.secondary) }
+                        Button("Chercher à nouveau") { model.findChromecasts(); Task { await scan() } }
                     }
-                }
-                if !model.chromecasts.isEmpty {
-                    SwiftUI.Section("Chromecast") {
-                        ForEach(model.chromecasts, id: \.self) { r in Button { model.cast(to: r); dismiss() } label: { Label(r.name, systemImage: "tv.badge.wifi") } }
-                    }
-                }
-                if case .apple = model.engine {
-                    SwiftUI.Section("AirPlay") { HStack { Text("Choisir une télé AirPlay"); Spacer(); AirPlayButton().frame(width: 44, height: 44) } }
                 }
             }
             .navigationTitle("Diffuser").navigationBarTitleDisplayMode(.inline)

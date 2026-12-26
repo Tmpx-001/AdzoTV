@@ -38,6 +38,25 @@ final class Tests: XCTestCase {
         XCTAssertEqual(Xtream.decodeMovie(Data(#"{"info":[]}"#.utf8)), Details())
     }
 
+    func testMessageCast() {
+        let long = String(repeating: "é", count: 300)
+        let m = CastMessage(destination: "web-1", namespace: "urn:x", payload: long)
+        XCTAssertEqual(CastMessage(m.encoded()), m)
+        XCTAssertNil(CastMessage(Data([0x12, 0x50, 0x41])))   // tronqué
+    }
+
+    func testRelais() throws {
+        let p = try XCTUnwrap(CastProxy()); defer { p.stop() }
+        let u = URL(string: "http://srv:80/live/u/p/1.m3u8?t=a/b+c")!
+        let path = try XCTUnwrap(URL(string: p.address(for: u))).path
+        XCTAssertEqual(p.target(path: path), u)
+        XCTAssertNil(p.target(path: "/mauvaise-cle/" + path.split(separator: "/")[1] + "/v.ts"))
+        let l = p.rewrite("#EXTM3U\r\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\",IV=0x1\r\n/hls/a.ts\r\n", base: u).components(separatedBy: "\n").filter { !$0.isEmpty }
+        XCTAssertEqual(l.count, 3)
+        XCTAssertEqual(p.target(path: URL(string: l[2])!.path)?.absoluteString, "http://srv:80/hls/a.ts")
+        XCTAssertTrue(l[1].hasSuffix("/v.bin\",IV=0x1"))
+    }
+
     func testDLNA() {
         let u = URL(string: "http://192.168.1.9:49152/d/desc.xml")!
         let xml = "<friendlyName>TV &amp; co</friendlyName><service><serviceType>urn:x:service:AVTransport:1</serviceType><controlURL>/avt</controlURL></service>"

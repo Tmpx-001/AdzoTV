@@ -1,5 +1,5 @@
 """Faux serveur Xtream + fausse tele DLNA. Usage : serveur.py [adresse annoncee]"""
-import json, os, re, socket, struct, threading, zlib
+import json, os, re, socket, ssl, struct, subprocess, tempfile, urllib.request, threading, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -53,6 +53,7 @@ class S(BaseHTTPRequestHandler):
         elif u.path.startswith('/img/'): body = png(int(u.path[5:]))
         elif u.path == '/tv.xml': body = TV.encode()
         elif u.path == '/soap': body = json.dumps(soap).encode()
+        elif u.path == '/cast': body = json.dumps(cast).encode()
         elif u.path.endswith('.m3u8'): body = HLS.encode()
         elif u.path[-4:] in ('.mp4', '.mkv') or u.path.endswith('.ts'):
             body = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'v.' + u.path.rsplit('.', 1)[1]), 'rb').read()
@@ -75,9 +76,61 @@ class S(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body))); self.end_headers()
         if self.command != 'HEAD': self.wfile.write(body)
 
+cast = []
+def pb(src, dst, ns, js):
+    def t(n, x):
+        x = x.encode(); l = len(x); v = b''
+        while l > 127: v += bytes([l & 127 | 128]); l >>= 7
+        return bytes([n << 3 | 2]) + v + bytes([l]) + x
+    m = b'\x08\0' + t(2, src) + t(3, dst) + t(4, ns) + b'\x28\0' + t(6, json.dumps(js)); return struct.pack('>I', len(m)) + m
+def unpb(b):
+    i, o = 0, {}
+    while i < len(b):
+        k = b[i]; i += 1; n = s = 0
+        while True:
+            c = b[i]; i += 1; n |= (c & 127) << s; s += 7
+            if c < 128: break
+        if k & 7 == 2: o[k >> 3] = b[i:i+n].decode(); i += n
+    return o
+def chromecast(c):
+    """Refuse la premiere tentative d'un MKV, lit vraiment ce qu'on lui envoie sinon."""
+    NS = 'urn:x-cast:com.google.cast.'; refused = False
+    f = c.makefile('rb')
+    st = lambda state: {'type': 'MEDIA_STATUS', 'status': [{'mediaSessionId': 7, 'playerState': state, 'currentTime': 42.0}]}
+    while True:
+        h = f.read(4)
+        if len(h) < 4: return
+        m = unpb(f.read(struct.unpack('>I', h)[0])); j = json.loads(m[6]); t = j['type']; rid = j.get('requestId', 0)
+        say = lambda ns, js: c.sendall(pb(m[3], m[2], NS + ns, dict(js, requestId=rid)))
+        if t == 'PING': say('tp.heartbeat', {'type': 'PONG'}); continue
+        if t == 'LAUNCH': say('receiver', {'type': 'RECEIVER_STATUS', 'status': {'applications': [{'appId': j['appId'], 'transportId': 'web-1', 'sessionId': 'ses-1'}]}})
+        elif t == 'LOAD':
+            u = j['media']['contentId']; e = dict(url=u, mime=j['media']['contentType'])
+            if '.mkv' in u and not refused: refused = True; cast.append(dict(e, type='REFUS')); say('media', {'type': 'LOAD_FAILED'}); continue
+            r = urllib.request.urlopen(u); d = r.read(); e['cors'] = r.headers.get('Access-Control-Allow-Origin')
+            if d.startswith(b'#EXTM3U'):
+                seg = [l for l in d.decode().split() if not l.startswith('#')][0]
+                r = urllib.request.urlopen(urllib.request.Request(seg, headers={'Range': 'bytes=0-999'})); e.update(seg=seg, segstatus=r.status, segtype=r.headers['Content-Type'], n=len(r.read()))
+            else: e['n'] = len(d)
+            cast.append(dict(e, type='LOAD')); say('media', st('PLAYING')); continue
+        elif t in ('PLAY', 'PAUSE', 'SEEK', 'GET_STATUS'): say('media', st('PAUSED' if t == 'PAUSE' else 'PLAYING'))
+        if t != 'GET_STATUS': cast.append(dict(type=t, t=j.get('currentTime')))
+def castserver():
+    d = tempfile.mkdtemp(); k = d + '/k.pem'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', k, '-out', d + '/c.pem', '-days', '2', '-subj', '/CN=cast'], check=True, capture_output=True)
+    x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(d + '/c.pem', k)
+    s = socket.create_server(('0.0.0.0', 8009))
+    try: subprocess.Popen(['dns-sd', '-R', 'pop-essai', '_googlecast._tcp', 'local', '8009', 'fn=Freebox Player Pop'], stdout=subprocess.DEVNULL)
+    except FileNotFoundError: pass
+    while True:
+        try: c = x.wrap_socket(s.accept()[0], server_side=True)
+        except (OSError, ssl.SSLError) as e: print('cast', e, flush=True); continue
+        threading.Thread(target=chromecast, args=(c,), daemon=True).start()
+
 def serve():
     ThreadingHTTPServer(('0.0.0.0', 8080), S).serve_forever()
 
 if __name__ == '__main__':
     threading.Thread(target=ssdp, daemon=True).start()
+    threading.Thread(target=castserver, daemon=True).start()
     serve()
