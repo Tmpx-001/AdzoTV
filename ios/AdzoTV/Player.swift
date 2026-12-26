@@ -160,7 +160,15 @@ import VLCKitSPM
     }
 
     func findChromecasts() {
-        castBrowser.start { [weak self] l in Task { @MainActor in self?.chromecasts = l } }
+        var known: [CastDevice] = []
+        #if DEBUG
+        // Essais automatiques : appareil à une adresse fixe, sans recherche sur le réseau
+        if let h = UserDefaults.standard.string(forKey: "castTest") {
+            known = [CastDevice(name: "Cast d'essai", endpoint: .hostPort(host: .init(h), port: 8009))]
+            chromecasts = known
+        }
+        #endif
+        castBrowser.start { [weak self] l in Task { @MainActor in self?.chromecasts = known + l } }
     }
 
     // MARK: Commandes (VLC et télé)

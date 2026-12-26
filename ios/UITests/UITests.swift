@@ -15,7 +15,7 @@ final class UITests: XCTestCase {
 
     func testParcours() throws {
         continueAfterFailure = false
-        app.launchArguments = ["-url", "http://127.0.0.1:8080/get.php?username=u&password=p&type=m3u_plus"]
+        app.launchArguments = ["-url", "http://127.0.0.1:8080/get.php?username=u&password=p&type=m3u_plus", "-castTest", "127.0.0.1"]
         app.launch()
         see("Chaine 0"); shot("1-live")
         tap("Sport"); see("Sport 3"); XCTAssertFalse(app.buttons["Chaine 0"].exists)
@@ -31,18 +31,18 @@ final class UITests: XCTestCase {
         let soap = try String(contentsOf: URL(string: "http://127.0.0.1:8080/soap")!, encoding: .utf8)
         XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("/v.mkv") && soap.contains("#Play"), soap)
         // Chromecast : le MKV est refusé une fois, puis accepté sous une autre forme
-        tap("Diffuser"); tap("Freebox Player Pop"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); tap("Pause"); see("En pause")
+        tap("Diffuser"); tap("Cast d'essai"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); tap("Pause"); see("En pause")
         let film = try String(contentsOf: URL(string: "http://127.0.0.1:8080/cast")!, encoding: .utf8)
         XCTAssertTrue(film.contains("REFUS") && film.contains("LOAD") && film.contains("SEEK"), film)
         // MKV et AirPlay : passage par le lecteur d'Apple
-        tap("Revenir"); see("Reculer"); tap("Diffuser"); see("AirPlay"); tap("Préparer"); see("Choisir une télé AirPlay"); shot("11-airplay"); app.buttons["Fermer"].firstMatch.tap(); sleep(2)
+        tap("Revenir"); see("Reculer"); tap("Diffuser"); see("AirPlay"); tap("Préparer"); see("Choisir une télé AirPlay"); shot("11-airplay"); print("RECHERCHE", app.buttons.allElementsBoundByIndex.map(\.label)); app.buttons["Fermer"].firstMatch.tap(); sleep(2)
         tap("Fermer")
         app.tabBars.buttons["Séries"].tap(); see("Serie Netflix 0"); tap("Marvel"); tap("Loki"); see("Resume de la serie"); see("Episode"); shot("7-episodes")
         // MP4 : lu par le lecteur d'Apple
         tap("Episode"); sleep(6); shot("8-lecture-apple"); tap("Fermer")
         app.tabBars.buttons["Live"].tap(); app.buttons["Tout"].firstMatch.tap(); tap("Chaine 0"); sleep(6); shot("9-lecture-live")
         // Direct vers Chromecast, relayé par l'iPhone
-        tap("Diffuser"); tap("Freebox Player Pop"); see("Lecture sur la télé"); shot("12-chromecast-live")
+        tap("Diffuser"); tap("Cast d'essai"); see("Lecture sur la télé"); shot("12-chromecast-live")
         let live = try String(contentsOf: URL(string: "http://127.0.0.1:8080/cast")!, encoding: .utf8)
         print("CAST", live)
         XCTAssertTrue(live.contains("\"seg\"") && live.contains("\"cors\": \"*\"") && live.contains("video/mp2t"), live)

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [ macos-15, macos-15-intel, macos-26 ]
+        machine: [ macos-15-intel, macos-latest ]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
     steps:
@@ -22,9 +22,10 @@ jobs:
           mkdir -p /tmp/captures-ios
           sudo python3 essai/serveur.py "$(ipconfig getifaddr en0)" > /tmp/serveur.log 2>&1 &
           sleep 2; ipconfig getifaddr en0; curl -s http://127.0.0.1:8080/tv.xml | head -c 200
+          (dns-sd -B _googlecast._tcp local > /tmp/b.txt 2>&1 & sleep 5; kill $!) ; echo; sed 's/^/BONJOUR /' /tmp/b.txt; ps ax | grep [d]ns-sd | sed 's/^/BONJOUR /'
           DEV=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67][^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}' | head -1)
           set -o pipefail
-          cd ios && xcodebuild test -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert" 
+          cd ios && xcodebuild test -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert|^CAST|^RECHERCHE"
       - name: Compilation pour un vrai iPhone
         if: always()
         run: set -o pipefail; cd ios && xcodebuild build -project AdzoTV.xcodeproj -scheme AdzoTV -destination generic/platform=iOS -configuration Release -clonedSourcePackagesDirPath /tmp/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
