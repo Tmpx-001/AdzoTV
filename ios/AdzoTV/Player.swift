@@ -19,6 +19,10 @@ import VLCKitSPM
     @Published var castName: String?
     /// iOS a endormi l'appli malgré tout
     @Published var castNote: String?
+    /// Derniers événements de la diffusion, affichés en petit pour comprendre une panne
+    @Published var journal: [String] = []
+    private var watchers: [NSObjectProtocol] = []
+    private var launched = false
     /// Pourquoi AirPlay n'est pas possible pour cette vidéo
     @Published var airPlayError: String?
 
@@ -48,7 +52,18 @@ import VLCKitSPM
         }
     }
 
+    private func log(_ t: String) {
+        journal = Array((journal + ["\(Date().formatted(date: .omitted, time: .standard)) \(t)"]).suffix(7))
+    }
+
     func start() {
+        guard !launched else { return }
+        launched = true
+        for (n, t) in [(UIApplication.didEnterBackgroundNotification, "arrière-plan"), (UIApplication.willEnterForegroundNotification, "retour dans l'appli")] {
+            watchers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.castName != nil { self?.log(t) } }
+            })
+        }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
@@ -107,6 +122,7 @@ import VLCKitSPM
     }
 
     func close() {
+        watchers.forEach(NotificationCenter.default.removeObserver); watchers = []
         stopCast()
         castBrowser.stop()
         vlc.delegate = nil
@@ -155,6 +171,7 @@ import VLCKitSPM
                 switch e {
                 case .loading: self.buffering = true
                 case .playing(let on): self.buffering = false; self.playing = on
+                case .note(let t): self.log(t)
                 case .failed(let why): self.buffering = false; self.playing = false; self.error = why
                 }
             }
@@ -251,7 +268,13 @@ struct PlayerScreen: View {
                         }
                     }
                 }
-                if let n = model.castNote { VStack { Spacer(); Text(n).font(.caption).foregroundStyle(.secondary).padding() } }
+                if model.castName != nil {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Spacer()
+                        if let n = model.castNote { Text(n) }
+                        ForEach(Array(model.journal.enumerated()), id: \.offset) { Text($0.element) }
+                    }.font(.caption2.monospaced()).foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let e = model.error { Text(e).multilineTextAlignment(.center).padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 10)).padding() }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             if let n = model.castName {
@@ -261,7 +284,8 @@ struct PlayerScreen: View {
         }
         .foregroundStyle(.white).background(Color.black.ignoresSafeArea())
         .onAppear { model.start() }
-        .onDisappear { model.close() }
+        // Jamais d'arrêt parce que l'appli passe en arrière-plan
+        .onDisappear { if UIApplication.shared.applicationState != .background { model.close() } }
         .sheet(isPresented: $casting) { CastSheet(model: model).presentationDetents([.medium, .large]) }
     }
 

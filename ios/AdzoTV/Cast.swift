@@ -346,7 +346,7 @@ struct CastMessage: Equatable {
 /// Tout se passe sur la file principale.
 final class CastSession {
     struct Attempt: Equatable { let url: String, mime: String }
-    enum Event { case loading, playing(Bool), failed(String) }
+    enum Event { case loading, playing(Bool), failed(String), note(String) }
 
     let device: CastDevice
     private let item: Item, attempts: [Attempt], proxy: CastProxy?
@@ -356,7 +356,8 @@ final class CastSession {
     private var request = 1, loadRequest = 0, index = -1
     private var transport: String?, session: String?, mediaSession: Int?
     private var time = 0.0, started = false, attemptedAt = Date.distantPast, lastPong = Date(), closed = false
-    private var awaitingMedia = false, ready = false, resuming = false, retries = 0, connectedAt = Date()
+    private var errors = 0, errorCode = "", playingSince: Date?
+    private var awaitingMedia = false, recovering = false, ready = false, resuming = false, retries = 0, connectedAt = Date()
 
     private static let app = "CC1AD845"   // lecteur vidéo standard de Google
     private static let ns = "urn:x-cast:com.google.cast."
@@ -423,6 +424,7 @@ final class CastSession {
         guard !closed, connection != nil else { return }
         let step = transport == nil ? "ouverture du lecteur" : started ? "lecture" : "chargement, essai \(index + 1) sur \(attempts.count)"
         let seconds = Int(Date().timeIntervalSince(connectedAt))
+        onEvent(.note("liaison coupée après \(seconds) s\(error.map { " (\($0))" } ?? "")"))
         if ready, seconds > 60 { retries = 0 }
         connection?.stateUpdateHandler = nil
         connection?.cancel(); connection = nil; ready = false
@@ -463,7 +465,7 @@ final class CastSession {
         send("tp.heartbeat", ["type": "PING"])
         if let transport, mediaSession != nil { send("media", ["type": "GET_STATUS", "requestId": next()], to: transport) }
         // Bloqué sur le logo : la box n'arrive pas à lire, on essaie autrement
-        if !started, Date().timeIntervalSince(attemptedAt) > 25 { advance("délai dépassé") }
+        if !started, !recovering, Date().timeIntervalSince(attemptedAt) > 25 { advance("délai dépassé") }
     }
 
     private func media(_ type: String, _ extra: [String: Any] = [:]) {
@@ -479,6 +481,8 @@ final class CastSession {
             return
         }
         let a = attempts[index]
+        let relay = a.url.contains("/v.") && a.url != item.url?.absoluteString && a.url != item.hls?.absoluteString
+        onEvent(.note("essai \(index + 1)/\(attempts.count) \(relay ? "par l'iPhone" : "direct"), \(a.mime.split(separator: "/").last ?? "")\(time > 1 ? ", reprise à \(Int(time)) s" : "")"))
         var m: [String: Any] = ["contentId": a.url, "contentUrl": a.url, "contentType": a.mime, "streamType": item.isLive ? "LIVE" : "BUFFERED",
                                 "metadata": ["metadataType": 0, "title": item.name]]
         if a.mime.contains("mpegURL") { m["hlsSegmentFormat"] = "ts"; m["hlsVideoSegmentFormat"] = "mpeg2_ts" }
@@ -486,6 +490,26 @@ final class CastSession {
         var load: [String: Any] = ["type": "LOAD", "requestId": loadRequest, "sessionId": session, "media": m, "autoplay": true]
         if !item.isLive, time > 1 { load["currentTime"] = time }   // reprise après une coupure
         send("media", load, to: transport)
+    }
+
+    /// La box a planté en pleine lecture (flux coupé par le serveur, le plus souvent) : on relance au même endroit,
+    /// une fois sous la même forme, puis sous les autres.
+    private func recover() {
+        let seconds = playingSince.map { Int(Date().timeIntervalSince($0)) } ?? 0
+        onEvent(.note("erreur de la box après \(seconds) s\(errorCode.isEmpty ? "" : ", code \(errorCode)")"))
+        if seconds > 60 { errors = 0 }
+        errors += 1
+        guard errors <= 6 else { fail("La lecture s'arrête sans cesse sur \(device.name)\(errorCode.isEmpty ? "" : " (code \(errorCode))")."); return }
+        started = false; playingSince = nil; mediaSession = nil; attemptedAt = Date(); errorCode = ""
+        index = errors % 2 == 1 ? max(-1, index - 1) : -1
+        onEvent(.loading)
+        // Beaucoup d'abonnements n'autorisent qu'une connexion : on laisse l'ancienne se fermer
+        recovering = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, !self.closed else { return }
+            self.recovering = false
+            if self.ready { self.advance("erreur de lecture") }
+        }
     }
 
     /// La box n'a plus la vidéo après une reconnexion : on la renvoie, sous la même forme.
@@ -545,6 +569,7 @@ final class CastSession {
                 resuming = false; transport = nil; session = nil; mediaSession = nil
                 launch()
             } else if transport != nil { fail("La lecture a été arrêtée sur \(device.name).") }
+        case "ERROR": if let c = j["detailedErrorCode"] as? Int { errorCode = String(c) }
         case "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST":
             if j["requestId"] as? Int == loadRequest, !started { advance("lecture refusée") }
         case "MEDIA_STATUS":
@@ -554,12 +579,15 @@ final class CastSession {
             }
             awaitingMedia = false
             if let id = s["mediaSessionId"] as? Int { mediaSession = id }
-            if let t = s["currentTime"] as? Double { time = t }
+            if let t = s["currentTime"] as? Double, s["playerState"] as? String != "IDLE", t > 0 { time = t }   // remis à zéro en cas d'erreur
             switch s["playerState"] as? String {
-            case "PLAYING": started = true; onEvent(.playing(true))
+            case "PLAYING":
+                if playingSince == nil { playingSince = Date(); onEvent(.note("lecture")) }
+                started = true; onEvent(.playing(true))
             case "PAUSED": started = true; onEvent(.playing(false))
             case "IDLE" where s["idleReason"] as? String == "ERROR":
-                if started { fail("La lecture s'est arrêtée sur \(device.name).") }
+                if recovering { break }
+                if started { recover() }
                 else if Date().timeIntervalSince(attemptedAt) > 1 { advance("erreur de lecture") }
             case "IDLE" where s["idleReason"] as? String == "FINISHED": if started { fail("Lecture terminée.") }
             default: break
