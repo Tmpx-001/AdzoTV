@@ -31,9 +31,12 @@ final class UITests: XCTestCase {
         let soap = try String(contentsOf: URL(string: "http://127.0.0.1:8080/soap")!, encoding: .utf8)
         XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("/v.mkv") && soap.contains("#Play"), soap)
         // Chromecast : le MKV est refusé une fois, puis accepté sous une autre forme
-        tap("Diffuser"); tap("Cast d'essai"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); tap("Pause"); see("En pause")
+        tap("Diffuser"); tap("Cast d'essai"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); sleep(5); see("Lecture sur la télé"); tap("Pause"); see("En pause")
+        // Appli en arrière-plan : la diffusion doit tenir
+        XCUIDevice.shared.press(.home); sleep(30); app.activate(); see("En pause")
         let film = try String(contentsOf: URL(string: "http://127.0.0.1:8080/cast")!, encoding: .utf8)
-        XCTAssertTrue(film.contains("REFUS") && film.contains("LOAD") && film.contains("SEEK"), film)
+        XCTAssertTrue(film.contains("REFUS") && film.contains("LOAD") && film.contains("SEEK") && film.contains("REPRISE"), film)
+        print("CAST", film)
         // MKV et AirPlay : passage par le lecteur d'Apple
         tap("Revenir"); see("Reculer"); tap("Diffuser"); see("AirPlay"); tap("Préparer"); see("Choisir une télé AirPlay"); shot("11-airplay"); print("RECHERCHE", app.buttons.allElementsBoundByIndex.map(\.label)); app.buttons["Fermer"].firstMatch.tap(); sleep(2)
         tap("Fermer")

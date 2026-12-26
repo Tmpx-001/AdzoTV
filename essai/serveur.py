@@ -96,9 +96,11 @@ def unpb(b):
             if c < 128: break
         if k & 7 == 2: o[k >> 3] = b[i:i+n].decode(); i += n
     return o
+running = refused = False; pstate = None; cuts = set()
 def chromecast(c):
+    global running, refused, pstate
     """Refuse la premiere tentative d'un MKV, lit vraiment ce qu'on lui envoie sinon."""
-    NS = 'urn:x-cast:com.google.cast.'; refused = False
+    NS = 'urn:x-cast:com.google.cast.'
     f = c.makefile('rb')
     st = lambda state: {'type': 'MEDIA_STATUS', 'status': [{'mediaSessionId': 7, 'playerState': state, 'currentTime': 42.0}]}
     while True:
@@ -107,6 +109,13 @@ def chromecast(c):
         m = unpb(f.read(struct.unpack('>I', h)[0])); j = json.loads(m[6]); t = j['type']; rid = j.get('requestId', 0)
         say = lambda ns, js: c.sendall(pb(m[3], m[2], NS + ns, dict(js, requestId=rid)))
         if t == 'PING': say('tp.heartbeat', {'type': 'PONG'}); continue
+        # Coupures volontaires : une a l'ouverture, une pendant la lecture
+        if t == 'LAUNCH' and 'LAUNCH' not in cuts: cuts.add('LAUNCH'); cast.append(dict(type='COUPURE')); c.close(); f.close(); return
+        if t == 'LAUNCH': running = True
+        if t == 'STOP': running = False; pstate = None
+        if t == 'GET_STATUS' and m[4].endswith('receiver'):
+            cast.append(dict(type='REPRISE')); say('receiver', {'type': 'RECEIVER_STATUS', 'status': {'applications': [{'appId': 'CC1AD845', 'transportId': 'web-1', 'sessionId': 'ses-1'}] if running else []}}); continue
+        if t == 'GET_STATUS': say('media', st(pstate) if pstate else {'type': 'MEDIA_STATUS', 'status': []}); continue
         if t == 'LAUNCH': say('receiver', {'type': 'RECEIVER_STATUS', 'status': {'applications': [{'appId': j['appId'], 'transportId': 'web-1', 'sessionId': 'ses-1'}]}})
         elif t == 'LOAD':
             u = j['media']['contentId']; e = dict(url=u, mime=j['media']['contentType'])
@@ -116,9 +125,10 @@ def chromecast(c):
                 seg = [l for l in d.decode().split() if not l.startswith('#')][0]
                 r = urllib.request.urlopen(urllib.request.Request(seg, headers={'Range': 'bytes=0-999'})); e.update(seg=seg, segstatus=r.status, segtype=r.headers['Content-Type'], n=len(r.read()))
             else: e['n'] = len(d)
-            cast.append(dict(e, type='LOAD')); say('media', st('PLAYING')); continue
-        elif t in ('PLAY', 'PAUSE', 'SEEK', 'GET_STATUS'): say('media', st('PAUSED' if t == 'PAUSE' else 'PLAYING'))
-        if t != 'GET_STATUS': cast.append(dict(type=t, t=j.get('currentTime')))
+            cast.append(dict(e, type='LOAD')); pstate = 'PLAYING'; say('media', st('PLAYING')); continue
+        elif t in ('PLAY', 'PAUSE', 'SEEK'): pstate = 'PAUSED' if t == 'PAUSE' else 'PLAYING'; say('media', st(pstate))
+        cast.append(dict(type=t, t=j.get('currentTime')))
+        if t == 'SEEK' and 'SEEK' not in cuts: cuts.add('SEEK'); cast.append(dict(type='COUPURE')); c.close(); f.close(); return
 def castserver():
     d = tempfile.mkdtemp(); k = d + '/k.pem'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', k, '-out', d + '/c.pem', '-days', '2', '-subj', '/CN=cast'], check=True, capture_output=True)

@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import AdzoTV
 
@@ -45,6 +46,13 @@ final class Tests: XCTestCase {
         XCTAssertEqual(d.rating, "7.9"); XCTAssertEqual(d.cast, "A, B"); XCTAssertNil(d.director)
         XCTAssertEqual(Xtream.decodeMovie(Data(#"{"info":[]}"#.utf8)), Details())
     }
+
+    func testNomChromecast() {
+        XCTAssertEqual(CastDevice.readable("Freebox-Player-POP-0504c4bd42299c92ed57f25d2ce05ed7"), "Freebox Player POP")
+        XCTAssertEqual(CastDevice.readable("Salon"), "Salon")
+    }
+
+    @MainActor func testSilence() throws { XCTAssertEqual(try AVAudioPlayer(data: KeepAwake.silence).duration, 1, accuracy: 0.01) }
 
     func testMessageCast() {
         let long = String(repeating: "é", count: 300)

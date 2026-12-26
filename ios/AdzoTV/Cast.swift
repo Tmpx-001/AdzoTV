@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 
@@ -168,6 +169,53 @@ enum DLNA {
 struct CastDevice: Identifiable, Hashable {
     let name: String, endpoint: NWEndpoint
     var id: NWEndpoint { endpoint }
+
+    /// « Freebox-Player-POP-0504c4bd… » -> « Freebox Player POP » quand la box ne donne pas son vrai nom
+    static func readable(_ service: String) -> String {
+        guard let r = service.range(of: "-[0-9a-fA-F]{20,}$", options: .regularExpression) else { return service }
+        let n = service[..<r.lowerBound].replacingOccurrences(of: "-", with: " ")
+        return n.isEmpty ? service : n
+    }
+}
+
+/// iOS endort une appli en arrière-plan, ce qui coupe la télécommande et le relais du direct.
+/// Un son vide pendant la diffusion la garde éveillée, même iPhone verrouillé.
+@MainActor final class KeepAwake {
+    private var player: AVAudioPlayer?
+    private var observer: NSObjectProtocol?
+
+    func start() {
+        guard player == nil else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(data: Self.silence)
+        player?.numberOfLoops = -1
+        player?.play()
+        // Après un appel ou une alarme
+        observer = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            Task { @MainActor in
+                try? AVAudioSession.sharedInstance().setActive(true)
+                self?.player?.play()
+            }
+        }
+    }
+
+    func stop() {
+        guard player != nil else { return }
+        player?.stop(); player = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    }
+
+    /// Une seconde de silence au format WAV
+    static let silence: Data = {
+        func le<T: FixedWidthInteger>(_ v: T) -> Data { withUnsafeBytes(of: v.littleEndian) { Data($0) } }
+        let rate: UInt32 = 8_000, bytes = rate * 2
+        return Data("RIFF".utf8) + le(36 + bytes) + Data("WAVEfmt ".utf8) + le(UInt32(16)) + le(UInt16(1)) + le(UInt16(1))
+            + le(rate) + le(rate * 2) + le(UInt16(2)) + le(UInt16(16)) + Data("data".utf8) + le(bytes) + Data(count: Int(bytes))
+    }()
 }
 
 /// Cherche les Chromecast annoncés sur le Wi-Fi. Peut être relancé autant de fois que nécessaire.
@@ -180,7 +228,7 @@ final class CastBrowser {
         b.browseResultsChangedHandler = { results, _ in
             found(results.compactMap { r in
                 guard case .service(let service, _, _, _) = r.endpoint else { return nil }
-                var name = service
+                var name = CastDevice.readable(service)
                 if case .bonjour(let txt) = r.metadata, let fn = txt["fn"], !fn.isEmpty { name = fn }
                 return CastDevice(name: name, endpoint: r.endpoint)
             }.sorted { $0.name < $1.name })
@@ -252,6 +300,7 @@ final class CastSession {
     private var request = 1, loadRequest = 0, index = -1
     private var transport: String?, session: String?, mediaSession: Int?
     private var time = 0.0, started = false, attemptedAt = Date.distantPast, lastPong = Date(), closed = false
+    private var awaitingMedia = false, ready = false, resuming = false, retries = 0, connectedAt = Date()
 
     private static let app = "CC1AD845"   // lecteur vidéo standard de Google
     private static let ns = "urn:x-cast:com.google.cast."
@@ -279,27 +328,55 @@ final class CastSession {
     }
 
     func start() {
+        connect()
+        attemptedAt = Date()
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func connect() {
+        guard !closed else { return }
         onEvent(.loading)
         let tls = NWProtocolTLS.Options()
         // Les Chromecast ont tous un certificat « maison » : il n'y a pas d'autorité à vérifier
         sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, _, done in done(true) }, .main)
         let c = NWConnection(to: device.endpoint, using: NWParameters(tls: tls))
         connection = c
-        c.stateUpdateHandler = { [weak self] st in
-            guard let self, !self.closed else { return }
+        ready = false; lastPong = Date(); connectedAt = Date()
+        c.stateUpdateHandler = { [weak self, weak c] st in
+            guard let self, let c, !self.closed, self.connection === c else { return }
             switch st {
             case .ready:
+                self.ready = true; self.lastPong = Date(); self.connectedAt = Date()
                 self.send("tp.connection", ["type": "CONNECT", "origin": [String: String]()])
-                self.send("receiver", ["type": "LAUNCH", "appId": Self.app, "requestId": self.next()])
-                self.receive()
-            case .failed: self.fail("Connexion à \(self.device.name) impossible.")
+                self.resuming = self.transport != nil
+                if self.resuming { self.send("receiver", ["type": "GET_STATUS", "requestId": self.next()]) } else { self.launch() }
+                self.receive(c)
+            case .failed(let e): self.lost(e)
             default: break
             }
         }
         c.start(queue: .main)
-        lastPong = Date()
-        attemptedAt = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    private func launch() { send("receiver", ["type": "LAUNCH", "appId": Self.app, "requestId": next()]) }
+
+    /// Liaison coupée (iPhone endormi, Wi-Fi, box…) : la vidéo continue souvent sur la télé, on se reconnecte et on reprend la main.
+    private func lost(_ error: NWError?) {
+        guard !closed, connection != nil else { return }
+        let step = transport == nil ? "ouverture du lecteur" : started ? "lecture" : "chargement, essai \(index + 1) sur \(attempts.count)"
+        let seconds = Int(Date().timeIntervalSince(connectedAt))
+        if ready, seconds > 60 { retries = 0 }
+        connection?.stateUpdateHandler = nil
+        connection?.cancel(); connection = nil; ready = false
+        guard retries < 5 else {
+            fail("\(device.name) coupe la connexion à chaque fois.\nDétail : \(step), \(seconds) s\(error.map { ", \($0)" } ?? "")")
+            return
+        }
+        retries += 1
+        onEvent(.loading)
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(Double(retries), 3)) { [weak self] in self?.connect() }
     }
 
     func setPlaying(_ on: Bool) { media(on ? "PLAY" : "PAUSE") }
@@ -318,8 +395,9 @@ final class CastSession {
     private func next() -> Int { request += 1; return request }
 
     private func tick() {
+        if connection != nil, Date().timeIntervalSince(lastPong) > 20 { lost(nil); return }
+        guard ready else { return }
         send("tp.heartbeat", ["type": "PING"])
-        if Date().timeIntervalSince(lastPong) > 20 { fail("\(device.name) ne répond plus."); return }
         if let transport, mediaSession != nil { send("media", ["type": "GET_STATUS", "requestId": next()], to: transport) }
         // Bloqué sur le logo : la box n'arrive pas à lire, on essaie autrement
         if !started, Date().timeIntervalSince(attemptedAt) > 25 { advance("délai dépassé") }
@@ -342,8 +420,13 @@ final class CastSession {
                                 "metadata": ["metadataType": 0, "title": item.name]]
         if a.mime.contains("mpegURL") { m["hlsSegmentFormat"] = "ts"; m["hlsVideoSegmentFormat"] = "mpeg2_ts" }
         loadRequest = next(); mediaSession = nil
-        send("media", ["type": "LOAD", "requestId": loadRequest, "sessionId": session, "media": m, "autoplay": true], to: transport)
+        var load: [String: Any] = ["type": "LOAD", "requestId": loadRequest, "sessionId": session, "media": m, "autoplay": true]
+        if !item.isLive, time > 1 { load["currentTime"] = time }   // reprise après une coupure
+        send("media", load, to: transport)
     }
+
+    /// La box n'a plus la vidéo après une reconnexion : on la renvoie, sous la même forme.
+    private func reload() { started = false; index = max(-1, index - 1); advance("connexion coupée") }
 
     private func fail(_ message: String) {
         guard !closed else { return }
@@ -357,16 +440,16 @@ final class CastSession {
         connection?.send(content: Data(bytes: &size, count: 4) + m, completion: .idempotent)
     }
 
-    private func receive() {
-        connection?.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] d, _, _, _ in
-            guard let self, !self.closed else { return }
-            guard let d, d.count == 4 else { self.fail("\(self.device.name) a coupé la connexion."); return }
+    private func receive(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] d, _, _, e in
+            guard let self, !self.closed, self.connection === c else { return }
+            guard let d, d.count == 4 else { self.lost(e); return }
             let n = d.reduce(0) { $0 << 8 | Int($1) }
             guard n > 0, n <= 1_000_000 else { self.fail("Réponse illisible de \(self.device.name)."); return }
-            self.connection?.receive(minimumIncompleteLength: n, maximumLength: n) { [weak self] d, _, _, _ in
-                guard let self, !self.closed else { return }
+            c.receive(minimumIncompleteLength: n, maximumLength: n) { [weak self] d, _, _, _ in
+                guard let self, !self.closed, self.connection === c else { return }
                 if let d, let m = CastMessage(d) { self.handle(m) }
-                if !self.closed { self.receive() }
+                if !self.closed { self.receive(c) }
             }
         }
     }
@@ -381,15 +464,32 @@ final class CastSession {
         case "RECEIVER_STATUS":
             let apps = (j["status"] as? [String: Any])?["applications"] as? [[String: Any]] ?? []
             if let a = apps.first(where: { $0["appId"] as? String == Self.app }), let t = a["transportId"] as? String, let s = a["sessionId"] as? String {
+                if resuming {
+                    resuming = false
+                    if t == transport {
+                        send("tp.connection", ["type": "CONNECT", "origin": [String: String]()], to: t)
+                        mediaSession = nil; attemptedAt = Date(); awaitingMedia = true
+                        send("media", ["type": "GET_STATUS", "requestId": next()], to: t)
+                        return
+                    }
+                    transport = nil
+                }
                 guard transport == nil else { return }
                 transport = t; session = s
                 send("tp.connection", ["type": "CONNECT", "origin": [String: String]()], to: t)
-                advance("")
+                if index < 0 { advance("") } else { reload() }
+            } else if resuming {
+                resuming = false; transport = nil; session = nil; mediaSession = nil
+                launch()
             } else if transport != nil { fail("La lecture a été arrêtée sur \(device.name).") }
         case "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST":
             if j["requestId"] as? Int == loadRequest, !started { advance("lecture refusée") }
         case "MEDIA_STATUS":
-            guard let s = (j["status"] as? [[String: Any]])?.first else { return }
+            guard let s = (j["status"] as? [[String: Any]])?.first else {
+                if awaitingMedia { awaitingMedia = false; reload() }
+                return
+            }
+            awaitingMedia = false
             if let id = s["mediaSessionId"] as? Int { mediaSession = id }
             if let t = s["currentTime"] as? Double { time = t }
             switch s["playerState"] as? String {

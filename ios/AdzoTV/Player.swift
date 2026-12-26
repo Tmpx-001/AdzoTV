@@ -30,6 +30,7 @@ import VLCKitSPM
     private var triedAirPlay = false
     private var dlnaTask: Task<Void, Never>?
     private var dlnaProxy: CastProxy?
+    private let awake = KeepAwake()
 
     init(item: Item) {
         self.item = item
@@ -109,6 +110,7 @@ import VLCKitSPM
     // MARK: Diffusion
 
     private func stopCast() {
+        awake.stop()
         dlnaTask?.cancel(); dlnaTask = nil
         dlnaProxy?.stop(); dlnaProxy = nil
         switch engine {
@@ -121,6 +123,7 @@ import VLCKitSPM
     func cast(to d: DLNADevice) {
         stopCast()
         stopLocal()   // beaucoup d'abonnements n'autorisent qu'une seule lecture à la fois
+        awake.start()
         engine = .dlna(d); castName = d.name; error = nil; playing = true
         buffering = true
         let proxy = CastProxy()
@@ -137,6 +140,7 @@ import VLCKitSPM
     func cast(to d: CastDevice) {
         stopCast()
         stopLocal()
+        awake.start()
         castName = d.name; error = nil; playing = true; buffering = true
         let s = CastSession(device: d, item: item) { [weak self] e in
             Task { @MainActor in
@@ -236,7 +240,7 @@ struct PlayerScreen: View {
                         Image(systemName: "tv").font(.system(size: 72)).foregroundStyle(Color.accentTV)
                         if model.error == nil {
                             Text(model.buffering ? "Envoi à la télé…" : model.playing ? "Lecture sur la télé" : "En pause")
-                            Text("Laisse l'appli ouverte pendant la diffusion.").font(.caption).foregroundStyle(.secondary)
+                            Text("Tu peux verrouiller l'iPhone ou changer d'appli, mais ne ferme pas ADZO TV.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
                         }
                     }
                 }
@@ -257,8 +261,10 @@ struct PlayerScreen: View {
         switch model.engine {
         case .apple: EmptyView()   // le lecteur d'Apple a ses propres commandes
         case .dlna: if model.error == nil { playButton.padding() }
-        case .chromecast:
-            if model.error == nil {
+        case .chromecast(let s):
+            if model.error != nil {
+                Button("Réessayer") { model.cast(to: s.device) }.buttonStyle(.borderedProminent).foregroundStyle(.black).padding()
+            } else {
                 HStack(spacing: 24) { if !model.item.isLive { back }; playButton; if !model.item.isLive { forward } }.font(.title2).padding()
             }
         case .vlc:
