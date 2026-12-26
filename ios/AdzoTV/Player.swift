@@ -28,6 +28,8 @@ import VLCKitSPM
     private let castBrowser = CastBrowser()
     private var resumeAt: Int32 = 0
     private var triedAirPlay = false
+    private var dlnaTask: Task<Void, Never>?
+    private var dlnaProxy: CastProxy?
 
     init(item: Item) {
         self.item = item
@@ -107,6 +109,8 @@ import VLCKitSPM
     // MARK: Diffusion
 
     private func stopCast() {
+        dlnaTask?.cancel(); dlnaTask = nil
+        dlnaProxy?.stop(); dlnaProxy = nil
         switch engine {
         case .dlna(let d): Task { try? await d.stop() }
         case .chromecast(let s): s.close()
@@ -118,8 +122,16 @@ import VLCKitSPM
         stopCast()
         stopLocal()   // beaucoup d'abonnements n'autorisent qu'une seule lecture à la fois
         engine = .dlna(d); castName = d.name; error = nil; playing = true
-        Task {
-            do { try await d.play(item) } catch { self.error = error.localizedDescription }
+        buffering = true
+        let proxy = CastProxy()
+        dlnaProxy = proxy
+        dlnaTask = Task {
+            do {
+                try await d.play(item, proxy: proxy)
+                if !Task.isCancelled { buffering = false }
+            } catch {
+                if !Task.isCancelled { buffering = false; playing = false; self.error = error.localizedDescription }
+            }
         }
     }
     func cast(to d: CastDevice) {
@@ -211,8 +223,7 @@ struct PlayerScreen: View {
                 case .vlc:
                     VLCScreen(view: model.screen)
                     if model.buffering && model.error == nil { ProgressView().controlSize(.large) }
-                case .dlna: Image(systemName: "tv").font(.system(size: 72)).foregroundStyle(Color.accentTV)
-                case .chromecast:
+                case .dlna, .chromecast:
                     VStack(spacing: 16) {
                         Image(systemName: "tv").font(.system(size: 72)).foregroundStyle(Color.accentTV)
                         if model.error == nil {
@@ -237,7 +248,7 @@ struct PlayerScreen: View {
     @ViewBuilder private var controls: some View {
         switch model.engine {
         case .apple: EmptyView()   // le lecteur d'Apple a ses propres commandes
-        case .dlna: playButton.padding()
+        case .dlna: if model.error == nil { playButton.padding() }
         case .chromecast:
             if model.error == nil {
                 HStack(spacing: 24) { if !model.item.isLive { back }; playButton; if !model.item.isLive { forward } }.font(.title2).padding()

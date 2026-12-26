@@ -27,9 +27,9 @@ final class UITests: XCTestCase {
         tap("Diffuser"); sleep(1)
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
         if alert.waitForExistence(timeout: 4) { alert.tap() }
-        see("Tele du salon"); shot("5-diffuser"); tap("Tele du salon"); see("Sur Tele du salon"); sleep(3); shot("6-sur-la-tele")
+        see("Tele du salon"); shot("5-diffuser"); tap("Tele du salon"); see("Sur Tele du salon"); see("Lecture sur la télé"); shot("6-sur-la-tele")
         let soap = try String(contentsOf: URL(string: "http://127.0.0.1:8080/soap")!, encoding: .utf8)
-        XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("#Play"), soap)
+        XCTAssertTrue(soap.contains("SetAVTransportURI") && soap.contains(".mkv") && soap.contains("/v.mkv") && soap.contains("#Play"), soap)
         // Chromecast : le MKV est refusé une fois, puis accepté sous une autre forme
         tap("Diffuser"); tap("Freebox Player Pop"); see("Lecture sur la télé"); shot("10-chromecast-film"); tap("Avancer"); tap("Pause"); see("En pause")
         let film = try String(contentsOf: URL(string: "http://127.0.0.1:8080/cast")!, encoding: .utf8)

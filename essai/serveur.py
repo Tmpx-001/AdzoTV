@@ -41,8 +41,12 @@ class S(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         b = self.rfile.read(int(self.headers['Content-Length'])).decode()
-        soap.append(self.headers['SOAPACTION'] + b)
-        self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
+        a = self.headers['SOAPACTION']; r = b''
+        if 'GetTransportInfo' in a:   # refuse l'adresse directe, lit celle relayee par l'iPhone
+            on = '/v.' in [x for x in soap if 'SetAVTransportURI' in x][-1]
+            r = ('<CurrentTransportState>%s</CurrentTransportState>' % ('PLAYING' if on else 'STOPPED')).encode()
+        else: soap.append(a + b)
+        self.send_response(200); self.send_header('Content-Length', str(len(r))); self.end_headers(); self.wfile.write(r)
     def do_HEAD(self): self.do_GET()
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}

@@ -7,21 +7,53 @@ struct DLNADevice: Identifiable, Hashable {
     var id: URL { control }
     private static let service = "urn:schemas-upnp-org:service:AVTransport:1"
 
-    func play(_ item: Item) async throws {
-        guard let url = item.url else { return }
-        let mime = ["mkv": "video/x-matroska", "avi": "video/x-msvideo", "ts": "video/mpeg", "m3u8": "application/vnd.apple.mpegurl"][url.pathExtension.lowercased()] ?? "video/mp4"
+    /// Envoie la vidéo et vérifie qu'elle démarre vraiment. Si la télé reste bloquée, on essaie autrement :
+    /// en passant par l'iPhone, puis pour le direct dans l'autre format.
+    func play(_ item: Item, proxy: CastProxy?) async throws {
+        var last: Error?
+        for u in [item.url, item.hls].compactMap({ $0 }) {
+            for address in [u.absoluteString, proxy?.address(for: u)].compactMap({ $0 }) {
+                do {
+                    try await load(address, ext: u.pathExtension.lowercased(), item)
+                    if try await starts() { return }
+                } catch is CancellationError { throw CancellationError() } catch { last = error }
+                try Task.checkCancellation()
+            }
+        }
+        throw last ?? Self.refused(name)
+    }
+
+    private func load(_ address: String, ext: String, _ item: Item) async throws {
+        let mime = ["mkv": "video/x-matroska", "avi": "video/x-msvideo", "ts": "video/mpeg", "m3u8": "application/vnd.apple.mpegurl"][ext] ?? "video/mp4"
+        let info = "http-get:*:\(mime):DLNA.ORG_OP=\(item.isLive ? "00" : "01");DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
         let didl = """
-        <DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="-1" restricted="1"><dc:title>\(Self.escape(item.name))</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:\(mime):*">\(Self.escape(url.absoluteString))</res></item></DIDL-Lite>
+        <DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="-1" restricted="1"><dc:title>\(Self.escape(item.name))</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="\(info)">\(Self.escape(address))</res></item></DIDL-Lite>
         """
         try? await send("Stop")   // certaines télés refusent une nouvelle vidéo sans arrêt préalable
-        try await send("SetAVTransportURI", "<CurrentURI>\(Self.escape(url.absoluteString))</CurrentURI><CurrentURIMetaData>\(Self.escape(didl))</CurrentURIMetaData>")
+        try await send("SetAVTransportURI", "<CurrentURI>\(Self.escape(address))</CurrentURI><CurrentURIMetaData>\(Self.escape(didl))</CurrentURIMetaData>")
         try await send("Play", "<Speed>1</Speed>")
     }
+
+    private func starts() async throws -> Bool {
+        for second in 1...15 {
+            try await Task.sleep(for: .seconds(1))
+            // Une télé qui ne sait pas donner son état : on lui fait confiance
+            guard let r = try? await send("GetTransportInfo"), r.contains("CurrentTransportState") else { return true }
+            if r.contains(">PLAYING<") { return true }
+            if second >= 5, r.contains(">STOPPED<") || r.contains(">NO_MEDIA_PRESENT<") { return false }
+        }
+        return false
+    }
+
+    private static func refused(_ name: String) -> NSError {
+        NSError(domain: "DLNA", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name) n'arrive pas à lire cette vidéo. Essaie avec AirPlay."])
+    }
+
     func resume() async throws { try await send("Play", "<Speed>1</Speed>") }
     func pause() async throws { try await send("Pause") }
     func stop() async throws { try await send("Stop") }
 
-    private func send(_ action: String, _ args: String = "") async throws {
+    @discardableResult private func send(_ action: String, _ args: String = "") async throws -> String {
         var r = URLRequest(url: control, timeoutInterval: 10)
         r.httpMethod = "POST"
         r.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
@@ -29,10 +61,11 @@ struct DLNADevice: Identifiable, Hashable {
         r.httpBody = Data("""
         <?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:\(action) xmlns:u="\(Self.service)"><InstanceID>0</InstanceID>\(args)</u:\(action)></s:Body></s:Envelope>
         """.utf8)
-        let (_, resp) = try await URLSession.shared.data(for: r)
+        let (data, resp) = try await URLSession.shared.data(for: r)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            throw NSError(domain: "DLNA", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name) a refusé cette vidéo (format non pris en charge ?)"])
+            throw Self.refused(name)
         }
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func escape(_ s: String) -> String {
@@ -448,7 +481,7 @@ final class CastProxy {
 
     static func head(_ status: Int, _ headers: [(String, String)]) -> Data {
         let all = headers + [("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "*"),
-                             ("Access-Control-Expose-Headers", "Content-Length, Content-Range"), ("Connection", "close")]
+                             ("Access-Control-Expose-Headers", "Content-Length, Content-Range"), ("Connection", "close"), ("transferMode.dlna.org", "Streaming")]
         return Data(("HTTP/1.1 \(status) \(HTTPURLResponse.localizedString(forStatusCode: status))\r\n" + all.map { "\($0.0): \($0.1)\r\n" }.joined() + "\r\n").utf8)
     }
     static func reply(_ c: NWConnection, _ status: Int, _ headers: [(String, String)], body: Data = Data()) {
