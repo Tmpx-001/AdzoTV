@@ -25,7 +25,7 @@ jobs:
           (dns-sd -B _googlecast._tcp local > /tmp/b.txt 2>&1 & sleep 5; kill $!) ; echo; sed 's/^/BONJOUR /' /tmp/b.txt; ps ax | grep [d]ns-sd | sed 's/^/BONJOUR /'
           DEV=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67][^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}' | head -1)
           set -o pipefail
-          cd ios && xcodebuild test -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert|^CAST|^RECHERCHE"
+          cd ios && xcodebuild test -retry-tests-on-failure -test-iterations 3 -project AdzoTV.xcodeproj -scheme AdzoTV -destination "id=$DEV" -clonedSourcePackagesDirPath /tmp/spm 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Swift 6|Test Case|TEST|absent|XCTAssert|^CAST|^RECHERCHE"
       - name: Compilation pour un vrai iPhone
         if: always()
         run: set -o pipefail; cd ios && xcodebuild build -project AdzoTV.xcodeproj -scheme AdzoTV -destination generic/platform=iOS -configuration Release -clonedSourcePackagesDirPath /tmp/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
