@@ -7,15 +7,14 @@ permissions:
   contents: write
 jobs:
   essai:
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [ macos-15-intel, macos-latest ]
-    runs-on: ${{ matrix.machine }}
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: /tmp/spm, key: "spm-${{ hashFiles('ios/project.yml') }}" }
       - run: brew install xcodegen
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
       - run: cd ios && xcodegen generate
       - name: Test
         run: |

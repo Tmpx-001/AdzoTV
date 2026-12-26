@@ -21,13 +21,16 @@ jobs:
         run: |
           [ -n "$ID" ] && [ -n "$ISSUER" ] && [ -n "$P8" ] || { echo "::error::Il manque un des secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8"; exit 1; }
           umask 077; printf '%s\n' "$P8" > "$RUNNER_TEMP/cle.p8"
+      - uses: actions/cache@v4
+        with: { path: /tmp/spm, key: "spm-${{ hashFiles('ios/project.yml') }}" }
       - run: brew install xcodegen
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
       # Archive non signée : la signature de distribution est faite par Apple à l'export
       - name: Archive
         run: |
           cd ios && xcodegen generate
           set -o pipefail
-          xcodebuild archive -project AdzoTV.xcodeproj -scheme AdzoTV -configuration Release -destination generic/platform=iOS \
+          xcodebuild archive -clonedSourcePackagesDirPath /tmp/spm -project AdzoTV.xcodeproj -scheme AdzoTV -configuration Release -destination generic/platform=iOS \
             -archivePath "$RUNNER_TEMP/AdzoTV.xcarchive" CURRENT_PROJECT_VERSION=$((100 + GITHUB_RUN_NUMBER)) CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|ARCHIVE"
       - name: Signature et envoi
         env:
